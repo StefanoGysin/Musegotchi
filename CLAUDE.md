@@ -20,6 +20,9 @@ firmware da Meta, uma interface e personagens meus. Ainda não há código próp
   modelo. O nome que o firmware informa é o do perfil compilado, e os passos de
   identificação do `esp32/AGENTS.md` não separam a 1.75 da 1.75C. O que separa: a 1.75C
   não tem slot microSD, e no I2C dela não respondem o expansor (`0x20`) nem o RTC (`0x51`).
+- Segunda placa: Waveshare ESP32-S3-RLCD-4.2 (tela preto e branco sem luz própria, sem
+  toque). Apelido: `rlcd42`. No I2C dela respondem `0x18`, `0x40`, `0x51` e `0x70`, e
+  nada em `0x15`. Nunca gravar numa placa o perfil da outra.
 
 ## Compilar e gravar
 
