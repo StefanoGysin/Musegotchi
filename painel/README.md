@@ -15,8 +15,8 @@ Em outro sistema, rode `python3 painel/servidor.py`.
 2. Escolha um corpo ou uma montaria. Depois, se quiser, cabeça e chapéus.
 3. Teste os gestos e as direções. Dê um nome e salve.
 
-Da próxima vez aparece o botão **Reabrir**. O navegador pede a sua permissão e pode oferecer
-deixar o arquivo sempre liberado.
+Da próxima vez o pacote abre sozinho, com a montagem que estava na tela. Se o navegador precisar
+da sua permissão, aparece o botão **Reabrir**. Escolha permitir sempre pra ele não perguntar mais.
 
 Os personagens ficam salvos no navegador, no endereço `http://127.0.0.1:8766/`. Outro navegador
 não os vê, e limpar os dados do navegador apaga todos. Pra guardar ou levar pra outro
