@@ -1,0 +1,134 @@
+/* Aparência do painel. Fontes do sistema, sem nada de fora. */
+:root {
+  color-scheme: light;
+  --tinta: #17232e;
+  --suave: #51606c;
+  --gema: #ffcf33;
+  --papel: #ffffff;
+  --mesa: #e9edf0;
+  --linha: #c3ccd3;
+  --mar: #0b6b75;
+  --erro: #b3261e;
+  font: 16px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: var(--tinta);
+  background: var(--mesa);
+}
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { margin: 0; display: flex; flex-direction: column; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+h1 { font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; }
+h2 { font-size: 1.1rem; font-weight: 700; }
+h3 { font-size: .85rem; font-weight: 600; color: var(--suave); margin-bottom: .35rem; }
+
+header {
+  background: var(--gema);
+  padding: .7rem 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.25rem;
+}
+#estadoDoPacote { flex: 1 1 16rem; overflow-wrap: anywhere; }
+.acoes { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+button, input, select { font: inherit; color: inherit; }
+button, select, input { min-height: 2.5rem; border: 1px solid #8b99a4; border-radius: .5rem; background: var(--papel); padding: .3rem .75rem; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--tinta); }
+button:disabled, input:disabled, select:disabled { opacity: .55; cursor: default; }
+button.principal { background: var(--tinta); border-color: var(--tinta); color: #fff; font-weight: 600; }
+button.principal:hover:not(:disabled) { background: #2d4152; }
+button[aria-pressed=true] { background: var(--mar); border-color: var(--mar); color: #fff; }
+:focus-visible { outline: 3px solid var(--mar); outline-offset: 2px; }
+label { display: grid; gap: .2rem; font-size: .85rem; font-weight: 600; color: var(--suave); }
+label input, label select { width: 100%; font-size: 1rem; font-weight: 400; color: var(--tinta); }
+
+#mensagem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .6rem 1.25rem;
+  background: #dcf0f1;
+  border-bottom: 1px solid var(--mar);
+  overflow-wrap: anywhere;
+}
+#mensagem button { flex: none; }
+#mensagem.erro { background: #fde7e4; border-color: var(--erro); }
+
+main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(17rem, 23rem) minmax(0, 1fr) minmax(17rem, 21rem);
+  gap: 1px;
+  background: var(--linha);
+}
+main > section { background: var(--papel); padding: 1rem 1.25rem; overflow-y: auto; }
+
+#guardaRoupa { display: flex; flex-direction: column; gap: .75rem; overflow: hidden; }
+.filtros { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.filtros .largo { grid-column: 1 / -1; }
+#contagem { font-size: .9rem; color: var(--suave); }
+#rolagem { flex: 1; overflow-y: auto; margin-inline: -.5rem; }
+.peca { padding: .15rem .5rem; content-visibility: auto; contain-intrinsic-size: auto 74px; }
+.peca > button { width: 100%; display: grid; grid-template-columns: 56px 1fr; gap: .75rem; align-items: center; text-align: left; border-color: transparent; padding: .35rem; }
+.peca > button:hover:not(:disabled) { background: #f1f4f6; }
+.peca > button[aria-pressed=true] { background: #dcf0f1; border-color: var(--mar); color: inherit; }
+.peca canvas { width: 56px; height: 56px; object-fit: contain; image-rendering: pixelated; background: var(--mesa); border-radius: .35rem; }
+.peca strong { display: block; font-weight: 600; overflow-wrap: anywhere; line-height: 1.25; }
+.peca small, .lugar small, .salvo small { display: block; font-size: .85rem; color: var(--suave); }
+.vagas { display: flex; flex-wrap: wrap; gap: .4rem; padding: .3rem .35rem .6rem; }
+.vagas p { flex-basis: 100%; font-size: .9rem; }
+
+#cena { display: flex; flex-direction: column; gap: .6rem; }
+/* Sem isto a moldura encolhe na janela baixa e corta o chão. */
+#cena > * { flex: none; }
+#moldura { position: relative; background: #cfdde2; border-radius: .6rem; overflow: hidden; display: grid; justify-items: center; }
+#chao { display: block; image-rendering: pixelated; cursor: crosshair; background: linear-gradient(#e6eef0, #cfdde2 55%, #bccdd3); outline-offset: -4px; }
+#convite { position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; text-align: center; font-size: 1.15rem; font-weight: 600; pointer-events: none; }
+#postura { min-height: 1.45em; font-weight: 600; }
+#comandos { display: flex; flex-wrap: wrap; gap: 1rem 2rem; }
+#comandos > div:first-child { flex: 1 1 18rem; }
+#gestos, #olhares { display: flex; flex-wrap: wrap; gap: .35rem; }
+#gestos + h3 { margin-top: .6rem; }
+#gestos button, #olhares button { min-height: 2.25rem; padding: .15rem .65rem; }
+#direcoes { display: grid; grid-template-columns: repeat(3, 2.75rem); gap: .3rem; }
+#direcoes button { padding: 0; font-size: 1.15rem; }
+#ajudaDoPalco { font-size: .9rem; color: var(--suave); max-width: 65ch; }
+kbd { border: 1px solid var(--linha); border-bottom-width: 2px; border-radius: .25rem; padding: 0 .35rem; font: 600 .85rem "Segoe UI", sans-serif; }
+
+#personagem { display: flex; flex-direction: column; gap: .75rem; }
+.lugar { display: grid; grid-template-columns: 4.5rem 1fr auto; gap: .6rem; align-items: center; padding: .4rem 0; border-bottom: 1px solid var(--mesa); min-height: 3.4rem; }
+.lugar > span:first-child { font-size: .85rem; font-weight: 600; color: var(--suave); }
+.lugar strong { font-weight: 600; overflow-wrap: anywhere; }
+.lugar .aviso { grid-column: 1 / -1; font-size: .85rem; color: #7a4a00; }
+#salvar { display: flex; gap: .5rem; align-items: end; }
+#salvar label { flex: 1; }
+.titulo { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .75rem; }
+.salvo { padding: .5rem 0; border-bottom: 1px solid var(--mesa); }
+.salvo[data-aberto] strong::after { content: " (aberto)"; font-weight: 400; color: var(--mar); }
+.salvo strong { font-weight: 600; overflow-wrap: anywhere; }
+.salvo .acoes { margin-top: .35rem; gap: .3rem; }
+.salvo button { min-height: 2.1rem; padding: .1rem .55rem; font-size: .9rem; }
+
+dialog { border: 0; border-radius: .8rem; padding: 1.25rem; width: min(26rem, calc(100vw - 2rem)); box-shadow: 0 1rem 3rem #0005; }
+dialog::backdrop { background: #17232e88; }
+dialog form { display: grid; gap: 1rem; }
+dialog .acoes { justify-content: end; }
+body.soltando { outline: 6px dashed var(--mar); outline-offset: -6px; }
+
+@media (max-width: 1050px) {
+  html, body { height: auto; }
+  main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  #cena { grid-column: 1 / -1; grid-row: 1; }
+  /* A lista acompanha a coluna vizinha e rola por dentro. */
+  #guardaRoupa { min-height: 34rem; contain: size; }
+}
+@media (max-width: 640px) {
+  main { grid-template-columns: minmax(0, 1fr); }
+  #cena, #guardaRoupa, #personagem { grid-column: 1; }
+}

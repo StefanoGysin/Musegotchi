@@ -1,0 +1,74 @@
+<!doctype html>
+<!-- Painel do Musegotchi. A página só tem a estrutura. O comportamento fica em pagina.js e modulos/. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Painel do Musegotchi</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+<script type="module" src="pagina.js"></script>
+</head>
+<body>
+<header>
+  <h1>Musegotchi</h1>
+  <p id="estadoDoPacote">Nenhum pacote aberto</p>
+  <div class="acoes">
+    <button id="reabrir" type="button" hidden></button>
+    <button id="abrir" type="button" class="principal">Abrir pacote</button>
+    <input id="arquivoDoPacote" type="file" accept=".zip" hidden>
+  </div>
+</header>
+
+<div id="mensagem" role="alert" hidden><p id="textoDaMensagem"></p><button id="fecharMensagem" type="button">Fechar</button></div>
+<noscript><p>O painel precisa de JavaScript.</p></noscript>
+
+<main>
+  <section id="guardaRoupa" aria-labelledby="tituloRoupas">
+    <h2 id="tituloRoupas">Guarda-roupa</h2>
+    <div class="filtros">
+      <label class="largo">Procurar por nome ou número<input id="termo" type="search" autocomplete="off" disabled></label>
+      <label>Tipo<select id="tipo" disabled><option value="">Todos</option></select></label>
+      <label>Sexo<select id="sexo" disabled><option value="">Todos</option><option value="feminino">Feminino</option><option value="masculino">Masculino</option></select></label>
+    </div>
+    <p id="contagem" role="status">Abra um pacote de peças do ro-sprites. Você também pode soltar o arquivo nesta página.</p>
+    <div id="rolagem" tabindex="-1"><ul id="lista"></ul><div id="maisPecas"></div></div>
+  </section>
+
+  <section id="cena" aria-labelledby="tituloPalco">
+    <h2 id="tituloPalco">Palco</h2>
+    <div id="moldura"><canvas id="chao" tabindex="0" width="400" height="300" aria-label="Chão do palco" aria-describedby="ajudaDoPalco"></canvas>
+      <p id="convite">Escolha um corpo ou uma montaria.</p></div>
+    <p id="postura" role="status"></p>
+    <div id="comandos">
+      <div><h3>Gestos</h3><div id="gestos"></div>
+        <h3>Olhar</h3><div id="olhares">
+        <button type="button" data-olhar="1" aria-pressed="false">Para a direita dele</button>
+        <button type="button" data-olhar="2" aria-pressed="false">Para a esquerda dele</button></div></div>
+      <div><h3>Direção</h3><div id="direcoes"></div></div>
+    </div>
+    <p id="ajudaDoPalco">Clique no chão ou use as setas para andar. Duas setas juntas fazem a diagonal.
+      <kbd>S</kbd> senta ou levanta. <kbd>Q</kbd> e <kbd>E</kbd> viram a cabeça em Parado e Sentar.</p>
+  </section>
+
+  <section id="personagem" aria-labelledby="tituloPersonagem">
+    <h2 id="tituloPersonagem">Personagem</h2>
+    <ul id="lugares"></ul>
+    <form id="salvar">
+      <label>Nome<input id="nome" type="text" maxlength="60" autocomplete="off"></label>
+      <button id="botaoSalvar" type="submit" class="principal" disabled>Salvar</button>
+    </form>
+    <div class="titulo"><h2>Salvos</h2><button id="importar" type="button">Importar montagem</button>
+      <input id="arquivoDaMontagem" type="file" accept=".json" multiple hidden></div>
+    <ul id="salvos"></ul>
+  </section>
+</main>
+
+<dialog id="pergunta" aria-labelledby="textoDaPergunta"><form method="dialog">
+  <p id="textoDaPergunta"></p>
+  <label id="campoDaPergunta">Nome<input id="respostaDaPergunta" type="text" maxlength="60" autocomplete="off"></label>
+  <div class="acoes"><button value="" formnovalidate>Cancelar</button><button id="confirmar" value="sim" class="principal"></button></div>
+</form></dialog>
+</body>
+</html>
