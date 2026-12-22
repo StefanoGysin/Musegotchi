@@ -193,6 +193,23 @@ test('o nome que está no campo é o que se salva, mesmo sem ter sido digitado',
 
 // ---- Página ----
 
+test('o convite do palco acompanha o que falta fazer', async () => {
+    const a = await abrirAba(), convite = () => a.$('#convite').hidden ? '' : a.$('#convite').textContent;
+    assert.match(convite(), /Abra um pacote/);
+    await a.abrirPacote(normal);
+    assert.match(convite(), /Escolha um corpo/);
+    a.clicarPeca('9002');
+    await esperar(() => a.lugares() === '- 9002 - - -');
+    await a.sossego();
+    assert.match(convite(), /Escolha um corpo/, 'só com a cabeça');
+    a.clicarPeca('9001');
+    assert.match(convite(), /Carregando/);
+    await a.pronta();
+    assert.equal(convite(), '');
+    await a.abrirPacote(criarPacote({mudar: (_, m) => { m.pecas = m.pecas.filter(p => p.id !== '9001'); }}), 'menor.zip');
+    assert.match(convite(), /Escolha um corpo/);
+});
+
 test('com o armazenamento bloqueado, a página avisa e continua funcionando', async () => {
     const bloqueio = {get localStorage() { throw new DOMException('x', 'SecurityError'); }, get sessionStorage() { throw new DOMException('x', 'SecurityError'); }};
     const a = await abrirAba(criarNavegador(), {janela: bloqueio});
