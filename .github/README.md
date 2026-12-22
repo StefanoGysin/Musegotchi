@@ -2,8 +2,8 @@
 
 Um bichinho virtual por cima do firmware de gadgets do Muse.
 
-O projeto está no começo: ainda não há nada próprio pra instalar. Por enquanto, o código
-aqui é o do SDK da Meta.
+O projeto está no começo. Já existe um painel que monta personagens no navegador, em
+`painel/`, mas ele ainda não conversa com a placa. O resto do código é o do SDK da Meta.
 
 ## Placa
 

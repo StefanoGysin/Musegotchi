@@ -1,7 +1,8 @@
 # Musegotchi
 
 Fork **público** de `facebookincubator/muse-gadget-sdk`. O objetivo é criar, por cima do
-firmware da Meta, uma interface e personagens meus. Ainda não há código próprio.
+firmware da Meta, uma interface e personagens meus. O código próprio fica em `painel/`; o
+resto é da Meta. O painel é feito no PC com Windows, e o firmware, no ThinkPad.
 
 ## Git e rastreio
 
@@ -51,6 +52,8 @@ A partir de `esp32/`:
 
 - `README.md`: o da Meta, sem mudança. O meu é o `.github/README.md`, que o GitHub mostra
   na página inicial.
+- `painel/`: meu painel no navegador. Monta personagens a partir de pacotes de peças e testa
+  os gestos. Como abrir e testar: `painel/README.md`.
 - `esp32/`: firmware; `esp32/simulator/`: a interface no computador.
 - `avatar_pixel/`: conversor de imagem em sprites.
 - `protocols/`: contratos com o app.
@@ -62,6 +65,9 @@ A partir de `esp32/`:
   (`esp32/AGENTS.md`, "Tests") passam, ou falham só no que a main já falhava antes da
   mudança, com essas falhas listadas no relato.
 - Mudança de interface: também o simulador (`esp32/simulator/README.md`).
+- Mudança em `painel/`: `node --test painel/tests/*.test.mjs` passa. Se mexer no montador ou
+  no leitor de pacotes, refazer também os quadros de referência do ro-sprites, sem
+  divergência; o comando está em `painel/README.md`.
 - Mudança só de documentação não exige compilação nem testes, exceto nos arquivos que os
   testes da Meta leem (o `README.md` da raiz, o `esp32/README.md` e os de
   `esp32/devices/`): nesses, rodar os testes de host.
