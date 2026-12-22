@@ -23,9 +23,10 @@ function referencia({nome = 'roupas.zip', permissao = 'prompt', resposta = 'gran
     };
 }
 
+// A mesa de mentira só dá a vez e abre o arquivo. As regras dela têm teste próprio.
 function montar({pode = true, guardada = null, abre = true, falhaAoGuardar = false} = {}) {
     const feitos = [], mensagens = [], avisos = [];
-    let pacote = null, banco = guardada;
+    let pacote = null, banco = guardada, vez = 0;
     const sessao = criarSessao({
         podeLembrar: () => pode,
         async guardar(r) {
@@ -35,19 +36,24 @@ function montar({pode = true, guardada = null, abre = true, falhaAoGuardar = fal
         },
         recuperar: async () => banco
     }, {
-        dizer: texto => mensagens.push(texto), avisar: texto => avisos.push(texto),
-        oferecer: nome => feitos.push(`oferecer ${nome}`), temPacote: () => Boolean(pacote),
-        async abrirArquivo(arquivo) {
+        estado: () => ({pacote}), nova: () => ++vez, vale: n => n === vez,
+        async abrirArquivo(arquivo, n) {
+            await null;
+            if (n !== vez)
+                return false;
             if (abre)
                 pacote = arquivo;
             feitos.push(`${abre ? 'abrir' : 'recusar'} ${arquivo.name}`);
             return abre;
         },
-        abrirPersonagem: chave => feitos.push(`personagem ${chave} em ${pacote?.name}`)
-    });
+        async abrirSalvo(chave, n) {
+            if (n === vez)
+                feitos.push(`personagem ${chave} em ${pacote?.name}`);
+        }
+    }, {dizer: texto => mensagens.push(texto), avisar: texto => avisos.push(texto), oferecer: nome => feitos.push(`oferecer ${nome}`)});
     return {sessao, feitos, mensagens, avisos, banco: () => banco};
 }
-const teste = {nome: 'teste'};
+const teste = 'teste';
 
 test('com a leitura ainda liberada, o pacote abre sozinho', async () => {
     const {sessao, feitos} = montar({guardada: referencia({permissao: 'granted'})});
@@ -147,9 +153,23 @@ test('falha ao guardar a referência aparece no aviso que fica', async () => {
     assert.match(avisos[0], /não conseguiu lembrar este pacote.*toda vez/);
 });
 
-test('clicar num salvo enquanto o pacote abre sozinho espera, sem perguntar', async () => {
+test('clicar num salvo enquanto o pacote abre sozinho abre o pacote e aquele personagem, sem perguntar', async () => {
     const guardada = referencia({permissao: 'granted'}), {sessao, feitos} = montar({guardada});
-    const inicio = sessao.iniciar();
-    await Promise.all([inicio, sessao.abrirSalvo('b', teste)]);
+    await Promise.all([sessao.iniciar(), sessao.abrirSalvo('b', teste)]);
     assert.deepEqual(feitos, ['abrir roupas.zip', 'personagem b em roupas.zip']);
+    assert.equal(guardada.pedidos, 0);
+});
+
+test('a leitura antiga que termina depois não abre, não fala e não vira a lembrada', async () => {
+    const velha = referencia({nome: 'velha.zip', permissao: 'granted'}), {sessao, feitos, mensagens, banco} = montar({guardada: velha});
+    let soltar;
+    velha.getFile = () => new Promise((_, nao) => { soltar = nao; });
+    const inicio = sessao.iniciar();
+    await new Promise(r => setImmediate(r));
+    await sessao.usar(referencia({nome: 'nova.zip', permissao: 'granted'}));
+    soltar(Error('sumiu'));
+    await inicio;
+    assert.deepEqual(feitos, ['abrir nova.zip']);
+    assert.deepEqual(mensagens, []);
+    assert.equal(banco().name, 'nova.zip');
 });

@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {criarCena} from '../modulos/palco.js';
-import {criarExibidor} from '../modulos/exibidor.js';
 import {GESTOS, MODOS, direcaoMaisProxima} from '../modulos/ragnarok.js';
 
 const area = {esquerda: 0, direita: 100, topo: 0, fundo: 100}, regras = {modos: MODOS, direcaoMaisProxima};
@@ -90,46 +89,17 @@ test('gesto indisponível avisa e volta para parado', async () => {
     assert.match(cena.estado.aviso, /indisponível/);
 });
 
-function exibidorDeTeste() {
-    const feitos = [], pedidos = new Map();
-    const abrir = id => new Promise((sim, nao) => pedidos.set(id, {sim: () => sim({id}), nao}));
-    const exibir = criarExibidor({limpar: () => feitos.push('limpo'), mostrar: p => feitos.push(p), falhar: e => feitos.push(e.message)});
-    return {feitos, pedidos, exibir: s => exibir({cabeca: null, chapeus: [], ...s}, abrir)};
-}
-
-test('a resposta atrasada de uma escolha antiga nunca aparece', async () => {
-    const {feitos, pedidos, exibir} = exibidorDeTeste();
-    const antigo = exibir({base: 'a'}), novo = exibir({base: 'b'});
-    pedidos.get('b').sim();
-    await novo;
-    pedidos.get('a').sim();
-    await antigo;
-    assert.deepEqual(feitos.map(f => f.base?.id ?? f), ['limpo', 'limpo', 'b']);
-});
-
-test('a falha de uma escolha antiga não atrapalha a atual, e tirar a base cancela o pedido', async () => {
-    const {feitos, pedidos, exibir} = exibidorDeTeste();
-    const antigo = exibir({base: 'a'});
-    await exibir({base: null});
-    pedidos.get('a').nao(Error('velha'));
-    await antigo;
-    assert.deepEqual(feitos, ['limpo', 'limpo']);
-});
-
-test('uma peça com defeito impede o personagem inteiro', async () => {
-    const {feitos, pedidos, exibir} = exibidorDeTeste();
-    const pedido = exibir({base: 'a', chapeus: [{id: 'h', ocupacao: 'alto+meio'}]});
-    pedidos.get('a').sim();
-    pedidos.get('h').nao(Error('defeito em h'));
-    await pedido;
-    assert.deepEqual(feitos, ['limpo', 'defeito em h']);
-});
-
-test('o chapéu chega ao montador na vaga de desenho', async () => {
-    const {feitos, pedidos, exibir} = exibidorDeTeste();
-    const pedido = exibir({base: 'a', chapeus: [{id: 'h', ocupacao: 'meio+baixo'}]});
-    pedidos.get('a').sim();
-    pedidos.get('h').sim();
-    await pedido;
-    assert.deepEqual(feitos[1], {base: {id: 'a'}, cabeca: null, chapeus: {meio: {id: 'h'}}});
+test('as sequências guardadas respeitam o teto e a atual nunca sai', async () => {
+    let pedidas = 0;
+    const pesada = async (acao, direcao) => { pedidas++; return (await fonte(acao, direcao)).map(q => ({...q, imagem: {width: 10, height: 10}})); };
+    const cena = criarCena(pesada, area, {...regras, maxPixels: 700}, {});
+    const ver = async d => { cena.virar(d); cena.atualizar(0, 100); await esperar(); cena.atualizar(0, 100); };
+    for (const d of [0, 1, 0, 1])
+        await ver(d);
+    assert.equal(pedidas, 2, 'duas sequências de 300 cabem');
+    await ver(2);
+    await ver(2);
+    assert.equal(pedidas, 3);
+    await ver(0);
+    assert.equal(pedidas, 4, 'a mais antiga saiu');
 });

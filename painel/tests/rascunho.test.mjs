@@ -17,8 +17,8 @@ const estado = (s, nome = '', aberto = null) => ({nome, aberto, pecas: marcarPec
 
 test('a montagem não salva volta inteira depois de recarregar', () => {
     const aba = armazemFalso(), geral = armazemFalso();
-    criarRascunho([aba, geral]).anotar(estado(selecao, 'Zé', 'k1'));
-    const lido = criarRascunho([aba, geral]).ler();
+    criarRascunho({aba, geral}).anotar(estado(selecao, 'Zé', 'k1'));
+    const lido = criarRascunho({aba, geral}).ler();
     assert.deepEqual([lido.nome, lido.aberto], ['Zé', 'k1']);
     assert.deepEqual(resolver(lido.pecas, entradas), {selecao, mudadas: []});
 });
@@ -26,24 +26,24 @@ test('a montagem não salva volta inteira depois de recarregar', () => {
 test('volta também sem base ou vazia, como estava', () => {
     for (const s of [{base: null, cabeca: '3', chapeus: []}, {base: null, cabeca: null, chapeus: []}]) {
         const aba = armazemFalso();
-        criarRascunho([aba]).anotar(estado(s));
-        assert.deepEqual(resolver(criarRascunho([aba]).ler().pecas, entradas).selecao, s);
+        criarRascunho({aba, geral: armazemFalso()}).anotar(estado(s));
+        assert.deepEqual(resolver(criarRascunho({aba, geral: armazemFalso()}).ler().pecas, entradas).selecao, s);
     }
-    assert.equal(criarRascunho([armazemFalso()]).ler(), null);
+    assert.equal(criarRascunho({aba: armazemFalso(), geral: armazemFalso()}).ler(), null);
 });
 
 test('cada aba volta com a sua, e a aba nova traz a última', () => {
     const a = armazemFalso(), b = armazemFalso(), geral = armazemFalso();
-    criarRascunho([a, geral]).anotar(estado(selecao, 'A'));
-    criarRascunho([b, geral]).anotar(estado(selecao, 'B'));
-    assert.equal(criarRascunho([a, geral]).ler().nome, 'A');
-    assert.equal(criarRascunho([armazemFalso(), geral]).ler().nome, 'B');
+    criarRascunho({aba: a, geral}).anotar(estado(selecao, 'A'));
+    criarRascunho({aba: b, geral}).anotar(estado(selecao, 'B'));
+    assert.equal(criarRascunho({aba: a, geral}).ler().nome, 'A');
+    assert.equal(criarRascunho({aba: armazemFalso(), geral}).ler().nome, 'B');
 });
 
-test('o rascunho não altera nem aparece entre os personagens salvos', () => {
+test('o rascunho não altera nem aparece entre os personagens salvos', async () => {
     const geral = armazemFalso(), armario = criarArmario(geral);
-    const chave = armario.salvar(criarMontagem('Ana', selecao, entradas)), antes = JSON.stringify(armario.listar());
-    criarRascunho([armazemFalso(), geral]).anotar(estado({...selecao, cabeca: null, chapeus: []}, 'Ana', chave));
+    const {chave} = await armario.criar(criarMontagem('Ana', selecao, entradas)), antes = JSON.stringify(armario.listar());
+    criarRascunho({aba: armazemFalso(), geral}).anotar(estado({...selecao, cabeca: null, chapeus: []}, 'Ana', chave));
     assert.equal(JSON.stringify(armario.listar()), antes);
 });
 
@@ -51,15 +51,33 @@ test('rascunho ilegível avisa em vez de voltar vazio em silêncio', () => {
     for (const texto of ['{', 'null', '{"versao":2}', '{"versao":1,"nome":"a","aberto":null,"pecas":{"base":{"id":"1"},"cabeca":null,"chapeus":[]}}']) {
         const aba = armazemFalso();
         aba.setItem('musegotchi.rascunho', texto);
-        assert.throws(() => criarRascunho([aba]).ler(), ErroDeMontagem);
+        assert.throws(() => criarRascunho({aba, geral: armazemFalso()}).ler(), ErroDeMontagem);
     }
 });
 
 test('sem espaço para guardar, a montagem segue valendo na tela e nenhuma antiga volta no lugar', () => {
-    const aba = armazemFalso(), rascunho = criarRascunho([aba]);
+    const aba = armazemFalso(), rascunho = criarRascunho({aba, geral: armazemFalso()});
     rascunho.anotar(estado(selecao, 'velha'));
     aba.setItem = () => { throw new DOMException('cheio', 'QuotaExceededError'); };
     rascunho.anotar(estado(selecao, 'nova'));
     assert.equal(rascunho.ler().nome, 'nova');
-    assert.equal(criarRascunho([aba]).ler(), null);
+    assert.equal(criarRascunho({aba, geral: armazemFalso()}).ler(), null);
+});
+
+test('a aba nova adota uma cópia, e outra aba não a troca depois', () => {
+    const geral = armazemFalso(), nova = armazemFalso();
+    criarRascunho({aba: armazemFalso(), geral}).anotar(estado(selecao, 'A', 'k1'));
+    const rascunho = criarRascunho({aba: nova, geral});
+    assert.equal(rascunho.ler().nome, 'A');
+    criarRascunho({aba: armazemFalso(), geral}).anotar(estado({...selecao, cabeca: null}, 'B', 'k2'));
+    for (const r of [rascunho, criarRascunho({aba: nova, geral})])
+        assert.deepEqual([r.ler().nome, r.ler().aberto, r.ler().pecas.cabeca.id], ['A', 'k1', '3']);
+});
+
+test('um rascunho que não daria para ler não substitui o anterior', () => {
+    const aba = armazemFalso(), rascunho = criarRascunho({aba, geral: armazemFalso()});
+    rascunho.anotar(estado(selecao, 'boa'));
+    assert.throws(() => rascunho.anotar({nome: 'ruim', aberto: null, pecas: {base: {id: 'x'}, cabeca: null, chapeus: []}}), ErroDeMontagem);
+    assert.equal(rascunho.ler().nome, 'boa');
+    assert.equal(criarRascunho({aba, geral: armazemFalso()}).ler().nome, 'boa');
 });

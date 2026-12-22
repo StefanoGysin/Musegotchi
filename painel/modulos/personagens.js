@@ -103,62 +103,88 @@ export function resolver(montagem, entradas) {
     return {selecao, mudadas: pecas.filter(p => entradas.get(p.id).sha256 !== p.sha256).map(p => p.id)};
 }
 
+// Todo texto que sai do painel passa pela mesma leitura que vai recebê-lo de volta.
+function escrever(montagem, espacos) {
+    const texto = JSON.stringify(montagem, null, espacos);
+    lerMontagem(texto);
+    return texto;
+}
+export const textoDeExportacao = montagem => escrever(montagem, 2);
+
 const igual = (a, b) => a.localeCompare(b, 'pt-BR', {sensitivity: 'accent'}) === 0;
 
-// armazem segue a interface do localStorage.
-export function criarArmario(armazem, novaChave = () => crypto.randomUUID()) {
-    function listar() {
-        const salvos = [];
-        for (let i = 0; i < armazem.length; i++) {
-            const nomeDaChave = armazem.key(i);
-            if (!nomeDaChave.startsWith(PREFIXO))
-                continue;
-            const chave = nomeDaChave.slice(PREFIXO.length);
-            try {
-                const montagem = lerMontagem(armazem.getItem(nomeDaChave));
-                salvos.push({chave, nome: montagem.nome, montagem});
-            } catch (erro) {
-                // Um registro ilegível continua guardado e aparece na lista com o motivo.
-                salvos.push({chave, nome: 'Personagem ilegível', montagem: null, erro: erro.message});
-            }
+const pecasDe = ({base, cabeca, chapeus}) => [base, cabeca, ...chapeus].filter(Boolean).map(p => '#' + p.id).join(' ');
+// Nome e peças de um registro, para a pessoa saber de que versão se fala.
+export const descrever = r => r.montagem ? `“${r.nome}” (${pecasDe(r.montagem)})` : 'um personagem ilegível';
+
+export class MudouEmOutraAba extends ErroDeMontagem {
+    constructor(antes, agora) {
+        super(agora ? `“${antes.nome}” mudou em outra aba enquanto você decidia, e não fiz nada. Agora é ${descrever(agora)}. Confira na lista e decida de novo.` :
+            `“${antes.nome}” foi apagado em outra aba enquanto você decidia, e não fiz nada.`);
+    }
+}
+
+// armazem segue a interface do localStorage. trancar(f) roda f sem que outra aba escreva ao mesmo tempo.
+// Um registro é {chave, nome, montagem, texto} e, quando ilegível, {montagem: null, erro}. O texto identifica a versão:
+// trocar, renomear e apagar só valem para o registro exato que receberam.
+export function criarArmario(armazem, {trancar = f => f(), novaChave = () => crypto.randomUUID()} = {}) {
+    function ler(chave) {
+        const texto = armazem.getItem(PREFIXO + chave);
+        if (texto === null)
+            return null;
+        try {
+            const montagem = lerMontagem(texto);
+            return {chave, texto, nome: montagem.nome, montagem};
+        } catch (erro) {
+            // Um registro ilegível continua guardado e aparece na lista com o motivo.
+            return {chave, texto, nome: 'Personagem ilegível', montagem: null, erro: erro.message};
         }
-        return salvos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.chave.localeCompare(b.chave));
     }
 
-    function gravar(chave, montagem) {
-        try {
-            armazem.setItem(PREFIXO + chave, JSON.stringify(montagem));
-        } catch {
-            throw new ErroDeMontagem('O navegador não deixou salvar. O espaço pode ter acabado. Nada foi apagado.');
-        }
-        return chave;
+    function listar() {
+        const chaves = Array.from({length: armazem.length}, (_, i) => armazem.key(i)).filter(c => c?.startsWith(PREFIXO));
+        return chaves.map(c => ler(c.slice(PREFIXO.length))).filter(Boolean)
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.chave.localeCompare(b.chave));
     }
 
     const comNome = nome => listar().find(p => p.montagem && igual(p.nome, nome));
 
+    function gravar(chave, montagem) {
+        const outro = comNome(montagem.nome);
+        if (outro && outro.chave !== chave)
+            throw new ErroDeMontagem(`Já existe um personagem chamado ${descrever(outro)}. Não gravei nada.`);
+        const texto = escrever(montagem);
+        try {
+            armazem.setItem(PREFIXO + chave, texto);
+        } catch {
+            throw new ErroDeMontagem('O navegador não deixou salvar. O espaço pode ter acabado. Nada foi apagado.');
+        }
+        return ler(chave);
+    }
+
+    const seForAMesma = (registro, fazer) => trancar(() => {
+        const agora = ler(registro.chave);
+        if (agora?.texto !== registro.texto)
+            throw new MudouEmOutraAba(registro, agora);
+        return fazer();
+    });
+
     return {
-        listar, comNome,
-        salvar(montagem, chave = novaChave()) {
-            const outro = comNome(montagem.nome);
-            if (outro && outro.chave !== chave)
-                throw new ErroDeMontagem(`Já existe um personagem chamado “${outro.nome}”.`);
-            return gravar(chave, montagem);
-        },
-        renomear(chave, nome) {
-            const atual = listar().find(p => p.chave === chave);
-            if (!atual?.montagem)
+        ler, listar, comNome,
+        criar: async montagem => trancar(() => gravar(novaChave(), montagem)),
+        trocar: async (registro, montagem) => seForAMesma(registro, () => gravar(registro.chave, montagem)),
+        async renomear(registro, nome) {
+            if (!registro.montagem)
                 throw new ErroDeMontagem('Este personagem não pode ser renomeado.');
-            return this.salvar({...atual.montagem, nome: limparNome(nome)}, chave);
+            return seForAMesma(registro, () => gravar(registro.chave, {...registro.montagem, nome: limparNome(nome)}));
         },
+        apagar: async registro => seForAMesma(registro, () => armazem.removeItem(PREFIXO + registro.chave)),
         // Nunca substitui um personagem: um nome repetido ganha um número.
-        importar(montagem) {
+        importar: async montagem => trancar(() => {
             let nome = montagem.nome;
             for (let n = 2; comNome(nome); n++)
                 nome = `${montagem.nome.slice(0, MAX_NOME - 6)} (${n})`;
-            return {chave: gravar(novaChave(), {...montagem, nome}), nome};
-        },
-        apagar(chave) {
-            armazem.removeItem(PREFIXO + chave);
-        }
+            return gravar(novaChave(), {...montagem, nome});
+        })
     };
 }

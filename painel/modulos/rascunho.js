@@ -4,38 +4,51 @@ import {ErroDeMontagem, lerPecas} from './personagens.js';
 
 const CHAVE = 'musegotchi.rascunho';
 
-// armazens seguem a interface do localStorage, em ordem de preferência: o da aba e o do navegador.
-// Assim cada aba volta com a própria montagem, e uma aba nova traz a última.
-export function criarRascunho(armazens) {
+function conferir(texto) {
+    try {
+        const {versao, nome, aberto, pecas} = JSON.parse(texto);
+        if (versao !== 1 || typeof nome !== 'string' || !(aberto === null || typeof aberto === 'string'))
+            throw Error();
+        return {nome, aberto, pecas: lerPecas(pecas)};
+    } catch {
+        throw new ErroDeMontagem('Não consegui ler a montagem que estava na tela.');
+    }
+}
+
+// aba e geral seguem a interface do localStorage: o armazenamento desta aba e o de todas.
+// A aba nova adota a última montagem geral e, dali em diante, só usa a dela.
+export function criarRascunho({aba, geral}) {
     let atual = null;
+
+    function gravar(armazem, texto) {
+        try {
+            armazem.setItem(CHAVE, texto);
+        } catch {
+            // por que: sem espaço, a montagem segue na tela e só não volta depois de recarregar.
+            armazem.removeItem(CHAVE);
+        }
+    }
+
     return {
         // estado é {nome, aberto, pecas}: o nome digitado, a chave do personagem aberto ou null, e as peças marcadas.
-        anotar(estado) {
-            atual = estado;
-            const texto = JSON.stringify({versao: 1, ...estado});
-            for (const armazem of armazens)
-                try {
-                    armazem.setItem(CHAVE, texto);
-                } catch {
-                    // por que: sem espaço, a montagem segue na tela e só não volta depois de recarregar.
-                    armazem.removeItem(CHAVE);
-                }
+        // Os três formam uma unidade. O que não puder ser lido de volta não substitui o anterior.
+        anotar({nome, aberto, pecas}) {
+            const texto = JSON.stringify({versao: 1, nome, aberto, pecas});
+            atual = conferir(texto);
+            gravar(aba, texto);
+            gravar(geral, texto);
         },
         // Devolve null quando não há nada guardado e lança ErroDeMontagem quando não dá para ler.
         ler() {
             if (atual)
                 return atual;
-            const texto = armazens.map(a => a.getItem(CHAVE)).find(t => t !== null);
-            if (texto === undefined)
+            const daAba = aba.getItem(CHAVE), texto = daAba ?? geral.getItem(CHAVE);
+            if (texto === null)
                 return null;
-            try {
-                const {versao, nome, aberto, pecas} = JSON.parse(texto);
-                if (versao !== 1 || typeof nome !== 'string' || !(aberto === null || typeof aberto === 'string'))
-                    throw Error();
-                return {nome, aberto, pecas: lerPecas(pecas)};
-            } catch {
-                throw new ErroDeMontagem('Não consegui ler a montagem que estava na tela.');
-            }
+            atual = conferir(texto);
+            if (daAba === null)
+                gravar(aba, texto);
+            return atual;
         }
     };
 }

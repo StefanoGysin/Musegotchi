@@ -1,7 +1,7 @@
 // Personagens salvos e montagens em arquivo: o que entra, o que é recusado e o que nunca se perde.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {ErroDeMontagem, criarArmario, criarMontagem, lerMontagem, resolver} from '../modulos/personagens.js';
+import {ErroDeMontagem, MudouEmOutraAba, criarArmario, criarMontagem, lerMontagem, resolver, textoDeExportacao} from '../modulos/personagens.js';
 
 const peca = (id, tipo, sexo, ...ocupacoes) => [id, {id, tipo, sexo, nome: 'n' + id, ocupacoes, sha256: id.repeat(4)}];
 const entradas = new Map([peca('1', 'corpos', 'masculino'), peca('3', 'cabecas', 'masculino'), peca('10', 'chapeus', '', 'alto'), peca('15', 'chapeus', '')]);
@@ -51,48 +51,88 @@ test('peça ausente, número de outra peça e vaga impossível impedem abrir', (
     assert.deepEqual(resolver(montagem, refeito).mudadas, ['10'], 'conteúdo novo abre, com aviso');
 });
 
-test('o armário guarda vários, renomeia, apaga e não aceita nome repetido', () => {
+const recusaDepois = (promessa, texto) => assert.rejects(promessa, erro => erro instanceof ErroDeMontagem && texto.test(erro.message) || assert.fail(erro));
+const montagem = (nome, muda = {}) => criarMontagem(nome, {...selecao, ...muda}, entradas);
+
+test('o armário guarda vários, renomeia, apaga e não aceita nome repetido', async () => {
     const armazem = armazemFalso(), armario = criarArmario(armazem);
     armazem.setItem('outra.coisa', 'x');
-    const ana = armario.salvar(criarMontagem('Ana', selecao, entradas));
-    const bia = armario.salvar(criarMontagem('Bia', {...selecao, cabeca: null}, entradas));
+    const ana = await armario.criar(montagem('Ana')), bia = await armario.criar(montagem('Bia', {cabeca: null}));
     assert.deepEqual(armario.listar().map(p => p.nome), ['Ana', 'Bia']);
-    recusa(() => armario.salvar(criarMontagem('ana', selecao, entradas)), /Já existe um personagem chamado “Ana”/);
-    recusa(() => armario.renomear(bia, 'Ana'), /Já existe/);
-    recusa(() => armario.renomear(bia, ' '), /nome/);
-    armario.renomear(bia, 'Bianca');
-    assert.equal(armario.listar()[1].montagem.cabeca, null, 'renomear não mexe nas peças');
-    armario.salvar(criarMontagem('Ana', {...selecao, chapeus: []}, entradas), ana);
+    await recusaDepois(armario.criar(montagem('ana')), /Já existe um personagem chamado “Ana” \(#1 #3 #15 #10\)/);
+    await recusaDepois(armario.renomear(bia, 'Ana'), /Já existe/);
+    await recusaDepois(armario.renomear(bia, ' '), /nome/);
+    const bianca = await armario.renomear(bia, 'Bianca');
+    assert.equal(bianca.montagem.cabeca, null, 'renomear não mexe nas peças');
+    await armario.trocar(ana, montagem('Ana', {chapeus: []}));
     assert.equal(armario.listar().length, 2);
-    armario.apagar(ana);
+    await armario.apagar(armario.comNome('Ana'));
     assert.deepEqual(armario.listar().map(p => p.nome), ['Bianca']);
     assert.equal(armazem.getItem('outra.coisa'), 'x');
 });
 
-test('importar nunca substitui', () => {
-    const armario = criarArmario(armazemFalso()), montagem = criarMontagem('Ana', selecao, entradas);
-    assert.deepEqual([1, 2, 3].map(() => armario.importar(montagem).nome), ['Ana', 'Ana (2)', 'Ana (3)']);
-    const longo = {...montagem, nome: 'x'.repeat(60)};
-    armario.importar(longo);
-    const {chave} = armario.importar(longo);
-    assert.ok(armario.listar().find(p => p.chave === chave).montagem, 'o nome numerado continua legível');
+test('trocar, renomear e apagar só valem para a versão recebida', async () => {
+    const armario = criarArmario(armazemFalso()), velha = await armario.criar(montagem('Ana'));
+    const nova = await armario.renomear(velha, 'Bia');
+    for (const fazer of [() => armario.trocar(velha, montagem('Ana', {chapeus: []})), () => armario.renomear(velha, 'Caio'), () => armario.apagar(velha)])
+        await assert.rejects(fazer(), erro => erro instanceof MudouEmOutraAba && /“Ana” mudou em outra aba.*“Bia” \(#1 #3 #15 #10\)/.test(erro.message));
+    assert.deepEqual(armario.listar(), [nova]);
+    await armario.apagar(nova);
+    await recusaDepois(armario.apagar(nova), /“Bia” foi apagado em outra aba/);
 });
 
-test('registro ilegível aparece, continua guardado e não esconde os outros', () => {
+test('cada escrita confere e grava dentro da mesma tranca', async () => {
+    const passos = [], armazem = armazemFalso(), {getItem, setItem} = armazem;
+    armazem.getItem = k => { passos.push('ler'); return getItem(k); };
+    armazem.setItem = (k, v) => { passos.push('gravar'); setItem(k, v); };
+    const armario = criarArmario(armazem, {trancar: async f => { passos.push('['); try { return await f(); } finally { passos.push(']'); } }});
+    const ana = await armario.criar(montagem('Ana'));
+    passos.length = 0;
+    await armario.trocar(ana, montagem('Ana', {chapeus: []}));
+    assert.equal(passos[0], '[');
+    assert.equal(passos[1], 'ler');
+    assert.equal(passos.at(-1), ']');
+    assert.equal(passos.filter(p => p === 'gravar').length, 1);
+});
+
+test('importar nunca substitui', async () => {
+    const armario = criarArmario(armazemFalso()), nomes = [];
+    for (let i = 0; i < 3; i++)
+        nomes.push((await armario.importar(montagem('Ana'))).nome);
+    assert.deepEqual(nomes, ['Ana', 'Ana (2)', 'Ana (3)']);
+    const longo = {...montagem('Ana'), nome: 'x'.repeat(60)};
+    await armario.importar(longo);
+    assert.ok((await armario.importar(longo)).montagem, 'o nome numerado continua legível');
+});
+
+test('nada que a leitura recusaria é gravado, importado, renomeado ou exportado', async () => {
+    const armazem = armazemFalso(), armario = criarArmario(armazem), ana = await armario.criar(montagem('Ana')), antes = [...armazem.m];
+    const enorme = {...ana.montagem, base: {...ana.montagem.base, nome: 'n'.repeat(65536)}};
+    await recusaDepois(armario.criar({...enorme, nome: 'Bia'}), /grande demais/);
+    await recusaDepois(armario.trocar(ana, enorme), /grande demais/);
+    await recusaDepois(armario.importar(enorme), /grande demais/);
+    await recusaDepois(armario.renomear(ana, 'x'.repeat(61)), /60 letras/);
+    recusa(() => textoDeExportacao(enorme), /grande demais/);
+    assert.deepEqual([...armazem.m], antes);
+    assert.deepEqual(lerMontagem(textoDeExportacao(ana.montagem)), ana.montagem);
+});
+
+test('registro ilegível aparece, continua guardado e não esconde os outros', async () => {
     const armazem = armazemFalso(), armario = criarArmario(armazem);
-    armario.salvar(criarMontagem('Ana', selecao, entradas));
+    await armario.criar(montagem('Ana'));
     armazem.setItem('musegotchi.personagem.ruim', '{quebrado');
-    const lista = armario.listar();
+    const lista = armario.listar(), ruim = lista.find(p => p.chave === 'ruim');
     assert.equal(lista.length, 2);
-    assert.match(lista.find(p => p.chave === 'ruim').erro, /não consegui ler/);
+    assert.match(ruim.erro, /não consegui ler/);
     assert.equal(armazem.getItem('musegotchi.personagem.ruim'), '{quebrado');
-    recusa(() => armario.renomear('ruim', 'x'), /não pode ser renomeado/);
+    await recusaDepois(armario.renomear(ruim, 'x'), /não pode ser renomeado/);
+    await armario.apagar(ruim);
+    assert.equal(armario.listar().length, 1);
 });
 
-test('falta de espaço vira mensagem e preserva o que havia', () => {
-    const armazem = armazemFalso(), armario = criarArmario(armazem);
-    const chave = armario.salvar(criarMontagem('Ana', selecao, entradas));
+test('falta de espaço vira mensagem e preserva o que havia', async () => {
+    const armazem = armazemFalso(), armario = criarArmario(armazem), ana = await armario.criar(montagem('Ana'));
     armazem.setItem = () => { throw new DOMException('cheio', 'QuotaExceededError'); };
-    recusa(() => armario.salvar(criarMontagem('Ana', {...selecao, chapeus: []}, entradas), chave), /não deixou salvar/);
+    await recusaDepois(armario.trocar(ana, montagem('Ana', {chapeus: []})), /não deixou salvar/);
     assert.equal(armario.listar()[0].montagem.chapeus.length, 2);
 });

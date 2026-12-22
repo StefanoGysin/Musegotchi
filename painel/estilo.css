@@ -46,7 +46,7 @@ button[aria-pressed=true] { background: var(--mar); border-color: var(--mar); co
 label { display: grid; gap: .2rem; font-size: .85rem; font-weight: 600; color: var(--suave); }
 label input, label select { width: 100%; font-size: 1rem; font-weight: 400; color: var(--tinta); }
 
-#avisoDoNavegador { padding: .6rem 1.25rem; background: #fff3c9; border-bottom: 1px solid #b98900; }
+#avisoDoNavegador { display: grid; gap: .3rem; padding: .6rem 1.25rem; background: #fff3c9; border-bottom: 1px solid #b98900; }
 #mensagem {
   display: flex;
   align-items: center;
@@ -68,7 +68,8 @@ main {
   gap: 1px;
   background: var(--linha);
 }
-main > section { background: var(--papel); padding: 1rem 1.25rem; overflow-y: auto; }
+/* O lugar da rolagem fica reservado, para uma mensagem que aparece não mudar a largura do palco. */
+main > section { background: var(--papel); padding: 1rem 1.25rem; overflow-y: auto; scrollbar-gutter: stable; }
 
 #guardaRoupa { display: flex; flex-direction: column; gap: .75rem; overflow: hidden; }
 .filtros { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
