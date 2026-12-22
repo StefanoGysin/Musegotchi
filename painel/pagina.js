@@ -366,7 +366,12 @@ function mostrarEstado() {
 }
 const sessao = criarSessao(memoria, {
     dizer, temPacote: () => Boolean(pacote), abrirArquivo: usarArquivo, abrirPersonagem,
+    avisar(texto) {
+        el('avisoDoNavegador').textContent = texto;
+        el('avisoDoNavegador').hidden = false;
+    },
     oferecer(nome) {
+        convidar(`Clique em “Reabrir ${nome}” para continuar.`);
         el('reabrir').textContent = `Reabrir ${nome}`;
         el('reabrir').hidden = false;
     }
