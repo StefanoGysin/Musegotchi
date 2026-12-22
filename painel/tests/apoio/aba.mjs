@@ -166,6 +166,8 @@ export async function abrirAba(navegador = criarNavegador(), {sessao = criarArma
         navigator: {locks: navegador.locks, storage: {persist: async () => true}}, console: {...console, error() {}},
         addEventListener: (t, f) => janelaOuvintes.addEventListener(t, f), requestAnimationFrame: () => 0, cancelAnimationFrame() {},
         Option: function (texto, valor) { return Object.assign(new Elemento('option'), {textContent: texto, value: valor}); },
+        // Um temporizador da página não segura o processo do teste.
+        setTimeout: (f, ms) => setTimeout(f, ms).unref(),
         ImageData: class {}, URL: {createObjectURL: b => { global.exportado = b; return 'blob:'; }, revokeObjectURL() {}}
     };
     Object.defineProperties(global, Object.getOwnPropertyDescriptors(janela));
