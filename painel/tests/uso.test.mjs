@@ -199,9 +199,7 @@ test('o convite do palco acompanha o que falta fazer', async () => {
     await a.abrirPacote(normal);
     assert.match(convite(), /Escolha um corpo/);
     a.clicarPeca('9002');
-    await esperar(() => a.lugares() === '- 9002 - - -');
-    await a.sossego();
-    assert.match(convite(), /Escolha um corpo/, 'só com a cabeça');
+    await esperar(() => a.lugares() === '- 9002 - - -' && /Escolha um corpo/.test(convite()), 'o convite só com a cabeça');
     a.clicarPeca('9001');
     assert.match(convite(), /Carregando/);
     await a.pronta();
