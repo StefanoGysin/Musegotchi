@@ -1,4 +1,4 @@
 # Pacotes de peças e montagens são de cada pessoa e ficam fora do repositório público.
 *.zip
-*.montagem.json
+*.montagem*.json
 __pycache__/

@@ -11,7 +11,6 @@ import sys
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
 
 PORTA = 8766
 ENDERECO = f"127.0.0.1:{PORTA}"
@@ -25,7 +24,8 @@ class Pedido(SimpleHTTPRequestHandler):
                       ".js": "text/javascript; charset=utf-8", "": "application/octet-stream"}
 
     def send_head(self):
-        caminho = urlsplit(self.path).path
+        # O filtro e a abertura do arquivo usam o mesmo texto, sem interpretar o pedido de duas formas.
+        caminho = self.path.split("?", 1)[0]
         destino = self.headers.get("Host")
         if destino == f"localhost:{PORTA}":
             # Em outro nome o navegador mostraria uma lista vazia de personagens.
@@ -37,7 +37,12 @@ class Pedido(SimpleHTTPRequestHandler):
         if destino != ENDERECO or not PUBLICOS.fullmatch(caminho):
             self.send_error(404)
             return None
+        self.path = "/index.html" if caminho == "/" else caminho
         return super().send_head()
+
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")

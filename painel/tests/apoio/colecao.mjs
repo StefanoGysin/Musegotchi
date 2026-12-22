@@ -109,7 +109,7 @@ export const CASOS = {
 };
 
 // mudar(arquivos, manifesto) recebe um Map de caminho para bytes e o índice antes de fechar o ZIP.
-// ajustarFicha(ficha, imagens) muda a peça antes de calcular os hashes.
+// ajustarFicha(ficha) muda a ficha antes de calcular o hash dela. pngDe(desenho, paleta) troca os bytes de cada imagem.
 export function criarPacote({mudar = () => {}, ajustarFicha = () => {}, pngDe = png} = {}) {
     const arquivos = new Map();
     const manifesto = {formato: 'ro-sprites', versao: 1, unidade_ms: 25, selecao: 'lista', pecas: [], excluidas: []};
