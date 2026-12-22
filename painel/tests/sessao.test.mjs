@@ -95,3 +95,61 @@ test('com o pacote aberto, abrir um salvo não pergunta nada', async () => {
     await sessao.abrirSalvo('a', teste);
     assert.deepEqual(feitos, ['abrir roupas.zip', 'personagem a em roupas.zip']);
 });
+
+test('permissão negada: explica, mantém o botão e não abre nada', async () => {
+    const {sessao, feitos, mensagens} = montar({guardada: referencia({resposta: 'denied'})});
+    await sessao.iniciar();
+    await sessao.abrirSalvo('b', teste);
+    assert.deepEqual(feitos, ['oferecer roupas.zip', 'oferecer roupas.zip']);
+    assert.match(mensagens[0], /não liberou a leitura de “roupas\.zip”.*Reabrir.*Abrir pacote.*continuam aqui/);
+});
+
+test('pergunta fechada sem resposta permite tentar de novo', async () => {
+    const guardada = referencia({resposta: 'prompt'}), {sessao, feitos} = montar({guardada});
+    await sessao.iniciar();
+    await sessao.reabrir();
+    await sessao.reabrir();
+    assert.equal(guardada.pedidos, 2);
+    assert.ok(!feitos.includes('abrir roupas.zip'));
+});
+
+test('arquivo que sumiu: explica nos dois caminhos', async () => {
+    for (const permissao of ['granted', 'prompt']) {
+        const {sessao, feitos, mensagens} = montar({guardada: referencia({permissao, sumiu: true})});
+        await sessao.iniciar();
+        if (permissao === 'prompt')
+            await sessao.abrirSalvo('b', teste);
+        assert.match(mensagens[0], /Não encontrei “roupas\.zip”.*movido, renomeado ou apagado.*Abrir pacote.*continuam aqui/);
+        assert.equal(feitos.at(-1), 'oferecer roupas.zip');
+    }
+});
+
+test('arquivo trocado por outro que não abre: não abre o personagem nem esquece a referência', async () => {
+    const guardada = referencia(), {sessao, feitos, banco} = montar({guardada, abre: false});
+    await sessao.iniciar();
+    await sessao.abrirSalvo('b', teste);
+    assert.deepEqual(feitos, ['oferecer roupas.zip', 'recusar roupas.zip']);
+    assert.equal(banco(), guardada);
+});
+
+test('só um pacote que abriu passa a ser o lembrado', async () => {
+    const boa = referencia({nome: 'boa.zip', permissao: 'granted'}), ruim = montar({guardada: boa, abre: false}), certo = montar({guardada: boa});
+    await ruim.sessao.usar(referencia({nome: 'ruim.zip', permissao: 'granted'}));
+    assert.equal(ruim.banco().name, 'boa.zip');
+    await certo.sessao.usar(referencia({nome: 'nova.zip', permissao: 'granted'}));
+    assert.equal(certo.banco().name, 'nova.zip');
+});
+
+test('falha ao guardar a referência aparece no aviso que fica', async () => {
+    const {sessao, avisos, feitos} = montar({falhaAoGuardar: true});
+    await sessao.usar(referencia({permissao: 'granted'}));
+    assert.deepEqual(feitos, ['abrir roupas.zip']);
+    assert.match(avisos[0], /não conseguiu lembrar este pacote.*toda vez/);
+});
+
+test('clicar num salvo enquanto o pacote abre sozinho espera, sem perguntar', async () => {
+    const guardada = referencia({permissao: 'granted'}), {sessao, feitos} = montar({guardada});
+    const inicio = sessao.iniciar();
+    await Promise.all([inicio, sessao.abrirSalvo('b', teste)]);
+    assert.deepEqual(feitos, ['abrir roupas.zip', 'personagem b em roupas.zip']);
+});
