@@ -41,8 +41,8 @@ test('atende várias abas abrindo ao mesmo tempo sem recusar conexão', opcoes, 
 test('entrega só a página, só para o endereço do painel', opcoes, () => comServidor(async porta => {
     const pagina = await pedir(porta, '/');
     assert.equal(pagina.codigo, 200);
-    assert.match(pagina.texto, /Content-Type: text\/html/);
-    assert.match((await pedir(porta, '/pagina.js')).texto, /Content-Type: text\/javascript/);
+    assert.match(pagina.texto, /Content-Type: text\/html/i);
+    assert.match((await pedir(porta, '/pagina.js')).texto, /Content-Type: text\/javascript/i);
     for (const caminho of ['/servidor.py', '/.gitignore', '/tests/esperados.json', '/modulos/', '/modulos/..%2fservidor.py', '/../CLAUDE.md'])
         assert.equal((await pedir(porta, caminho)).codigo, 404, caminho);
     assert.equal((await pedir(porta, '/', 'outro.exemplo')).codigo, 404);
