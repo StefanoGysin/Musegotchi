@@ -48,3 +48,13 @@ test('entrega só a página, só para o endereço do painel', opcoes, () => comS
     assert.equal((await pedir(porta, '/', 'outro.exemplo')).codigo, 404);
     assert.match((await pedir(porta, '/', 'localhost:8766')).texto, /^HTTP\/1\.0 302 [\s\S]*Location: http:\/\/127\.0\.0\.1:8766\//);
 }));
+
+test('nenhum pedido lista pasta, nem com o endereço escrito de outro jeito', opcoes, () => comServidor(async porta => {
+    const {readdir} = await import('node:fs/promises');
+    const nomes = [...await readdir(new URL('.', import.meta.url)), 'colecao.mjs', 'conferir_referencias.mjs', 'montador.js'];
+    for (const caminho of ['x://tests/', 'x://modulos/', 'x://ferramentas/', 'x://tests/apoio/', '//tests/', 'http://127.0.0.1:8766/tests/', '/?/tests/', '/#/tests/', '/modulos', '/tests']) {
+        const {codigo, texto} = await pedir(porta, caminho);
+        assert.deepEqual(nomes.filter(n => texto.includes(n)), [], caminho);
+        assert.ok(codigo === 404 || (caminho === '/?/tests/' && codigo === 200), `${caminho} deu ${codigo}`);
+    }
+}));
