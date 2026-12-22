@@ -226,6 +226,8 @@ function preparar(novo, antigo) {
             mostrarSalvos();
         if (novo.situacao !== antigo.situacao || novo.selecao !== antigo.selecao || novo.personagem !== antigo.personagem)
             encenar(novo.situacao === 'pronta' && novo.selecao.base ? {personagem: novo.personagem, unidadeMs: novo.pacote.unidadeMs} : null, texto);
+        else if (!palco)
+            convidar(texto);
     };
 }
 
