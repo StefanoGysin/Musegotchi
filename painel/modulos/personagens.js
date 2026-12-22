@@ -21,17 +21,42 @@ export function limparNome(nome) {
 }
 
 // Junto do ID vão o nome, o tipo, o sexo e o hash da ficha, para reconhecer a peça em outro pacote.
-export function criarMontagem(nome, selecao, entradas) {
-    if (!selecao.base)
-        throw new ErroDeMontagem('Escolha um corpo ou uma montaria antes de salvar.');
+export function marcarPecas(selecao, entradas) {
     const marca = id => {
         const {tipo, nome, sexo, sha256} = entradas.get(id);
         return {id, tipo, nome, sexo, sha256};
     };
     return {
-        formato: FORMATO, versao: 1, nome: limparNome(nome), base: marca(selecao.base),
-        cabeca: selecao.cabeca ? marca(selecao.cabeca) : null,
+        base: selecao.base ? marca(selecao.base) : null, cabeca: selecao.cabeca ? marca(selecao.cabeca) : null,
         chapeus: selecao.chapeus.map(c => ({...marca(c.id), ocupacao: c.ocupacao}))
+    };
+}
+
+export function criarMontagem(nome, selecao, entradas) {
+    if (!selecao.base)
+        throw new ErroDeMontagem('Escolha um corpo ou uma montaria antes de salvar.');
+    return {formato: FORMATO, versao: 1, nome: limparNome(nome), ...marcarPecas(selecao, entradas)};
+}
+
+// Confere peças marcadas que vêm de fora e descarta campos a mais. A base pode faltar.
+export function lerPecas(m) {
+    const peca = (p, onde) => {
+        if (!objeto(p) || !/^[0-9]+$/.test(p.id) || !['id', 'tipo', 'nome', 'sexo', 'sha256'].every(c => typeof p[c] === 'string'))
+            throw new ErroDeMontagem(`A montagem está incompleta: ${onde}.`);
+        const {id, tipo, nome, sexo, sha256} = p;
+        return {id, tipo, nome, sexo, sha256};
+    };
+    if (!objeto(m) || !Array.isArray(m.chapeus) || m.chapeus.length > 3 || m.base === undefined || m.cabeca === undefined)
+        throw new ErroDeMontagem('A montagem está incompleta: falta a lista de peças.');
+    return {
+        base: m.base === null ? null : peca(m.base, 'base inválida'),
+        cabeca: m.cabeca === null ? null : peca(m.cabeca, 'cabeça inválida'),
+        chapeus: m.chapeus.map((c, i) => {
+            const lida = peca(c, `chapéu ${i + 1} inválido`);
+            if (typeof c.ocupacao !== 'string')
+                throw new ErroDeMontagem(`A montagem está incompleta: chapéu ${i + 1} sem vaga.`);
+            return {...lida, ocupacao: c.ocupacao};
+        })
     };
 }
 
@@ -48,27 +73,16 @@ export function lerMontagem(texto) {
         throw new ErroDeMontagem('O arquivo não é uma montagem do painel.');
     if (m.versao !== 1)
         throw new ErroDeMontagem(`A montagem é da versão ${m.versao}, e o painel só conhece a versão 1.`);
-    const peca = (p, onde) => {
-        if (!objeto(p) || !/^[0-9]+$/.test(p.id) || !['id', 'tipo', 'nome', 'sexo', 'sha256'].every(c => typeof p[c] === 'string'))
-            throw new ErroDeMontagem(`A montagem está incompleta: ${onde}.`);
-        const {id, tipo, nome, sexo, sha256} = p;
-        return {id, tipo, nome, sexo, sha256};
-    };
-    if (typeof m.nome !== 'string' || !Array.isArray(m.chapeus) || m.chapeus.length > 3 || m.cabeca === undefined)
-        throw new ErroDeMontagem('A montagem está incompleta: falta o nome ou a lista de peças.');
-    return {
-        formato: FORMATO, versao: 1, nome: limparNome(m.nome), base: peca(m.base, 'base inválida'),
-        cabeca: m.cabeca === null ? null : peca(m.cabeca, 'cabeça inválida'),
-        chapeus: m.chapeus.map((c, i) => {
-            const lida = peca(c, `chapéu ${i + 1} inválido`);
-            if (typeof c.ocupacao !== 'string')
-                throw new ErroDeMontagem(`A montagem está incompleta: chapéu ${i + 1} sem vaga.`);
-            return {...lida, ocupacao: c.ocupacao};
-        })
-    };
+    if (typeof m.nome !== 'string')
+        throw new ErroDeMontagem('A montagem está incompleta: falta o nome.');
+    const pecas = lerPecas(m);
+    if (!pecas.base)
+        throw new ErroDeMontagem('A montagem está incompleta: base inválida.');
+    return {formato: FORMATO, versao: 1, nome: limparNome(m.nome), ...pecas};
 }
 
-// Procura as peças no pacote aberto. Recusa inteira se faltar uma ou se o número for de outra peça.
+// Procura no pacote aberto as peças de uma montagem ou de marcarPecas.
+// Recusa inteira se faltar uma ou se o número for de outra peça.
 // mudadas lista as que têm o mesmo número e nome, mas conteúdo diferente do salvo.
 export function resolver(montagem, entradas) {
     const pecas = [montagem.base, montagem.cabeca, ...montagem.chapeus].filter(Boolean);
@@ -80,7 +94,7 @@ export function resolver(montagem, entradas) {
         throw new ErroDeMontagem('Neste pacote o número é de outra peça: ' +
             outras.map(p => `#${p.id} era ${p.nome} e agora é ${entradas.get(p.id).nome}`).join(', ') + '.');
     const selecao = {
-        base: montagem.base.id, cabeca: montagem.cabeca?.id ?? null,
+        base: montagem.base?.id ?? null, cabeca: montagem.cabeca?.id ?? null,
         chapeus: montagem.chapeus.map(({id, ocupacao}) => ({id, ocupacao}))
     };
     const erros = problemas(selecao, entradas);

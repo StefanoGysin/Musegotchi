@@ -3,7 +3,8 @@
 import {ErroDoPacote, abrirPacote} from './modulos/pacote.js';
 import {DIRECOES, GESTOS, MODOS, TIPOS, VAGAS, direcaoMaisProxima, frasesDeAviso, indiceDaAcao} from './modulos/ragnarok.js';
 import {VAZIA, bloqueio, despir, indisponivel, ocupacoesPossiveis, procurar, vagaConhecida, vestir} from './modulos/roupas.js';
-import {ErroDeMontagem, criarArmario, criarMontagem, lerMontagem, resolver} from './modulos/personagens.js';
+import {ErroDeMontagem, criarArmario, criarMontagem, lerMontagem, marcarPecas as marcas, resolver} from './modulos/personagens.js';
+import {criarRascunho} from './modulos/rascunho.js';
 import {desenharClipes, montar} from './modulos/montador.js';
 import {criarExibidor} from './modulos/exibidor.js';
 import {abrirPalco} from './modulos/palco.js';
@@ -29,8 +30,10 @@ function nomeDaPeca(nome) {
     return no('strong', {}, ...nome.split('_').flatMap((parte, i) => i ? ['_', no('wbr'), parte] : [parte]));
 }
 
-let pacote = null, selecao = VAZIA, aberto = null;
+// esperando diz que a montagem da última vez não coube no pacote aberto e continua guardada.
+let pacote = null, selecao = VAZIA, aberto = null, esperando = false;
 const armario = criarArmario(localStorage);
+const rascunho = criarRascunho([sessionStorage, localStorage]);
 
 // ---- Mensagens ----
 
@@ -166,12 +169,23 @@ for (const b of el('olhares').children)
 
 // ---- Seleção ----
 
-function escolher(nova) {
+function trocarSelecao(nova) {
     selecao = nova;
     mostrarLugares();
     marcarPecas();
     exibir(selecao, id => pacote.peca(id));
 }
+// Abrir um pacote apenas lê o rascunho. Enquanto ele espera o pacote certo, só outra montagem o troca.
+function anotar() {
+    if (pacote && !esperando)
+        rascunho.anotar({nome: el('nome').value, aberto, pecas: marcas(selecao, pacote.entradas)});
+}
+function escolher(nova) {
+    trocarSelecao(nova);
+    esperando = false;
+    anotar();
+}
+el('nome').oninput = anotar;
 function vestirPeca(peca, ocupacao) {
     try {
         const {selecao: nova, tirados} = vestir(selecao, peca, pacote.entradas, ocupacao);
@@ -336,16 +350,23 @@ async function usarArquivo(arquivo) {
     }
     if (minha !== abertura)
         return false;
-    // A montagem em curso só passa para o pacote novo se todas as peças forem as mesmas.
-    let mantida = VAZIA, aviso = '';
-    if (selecao.base) {
-        try {
-            mantida = resolver(criarMontagem('atual', selecao, pacote.entradas), novo.entradas).selecao;
-        } catch (erro) {
-            aviso = `Esvaziei o palco. ${erro.message}`;
-            aberto = null;
+    // A montagem que estava na tela só volta se o pacote novo tiver todas as peças. Senão ela espera.
+    let volta = VAZIA, aviso = '', guardado = null;
+    aberto = null;
+    try {
+        guardado = rascunho.ler();
+        if (guardado) {
+            const {selecao: nova, mudadas} = resolver(guardado.pecas, novo.entradas);
+            volta = nova;
+            aberto = armario.listar().some(p => p.chave === guardado.aberto) ? guardado.aberto : null;
+            el('nome').value ||= guardado.nome;
+            if (mudadas.length)
+                aviso = `A montagem voltou, mas ${mudadas.map(id => '#' + id).join(', ')} mudou no pacote. Confira o desenho.`;
         }
+    } catch (erro) {
+        aviso = guardado ? `A montagem que estava na tela não voltou. ${erro.message} Ela volta quando você abrir o pacote certo, se não montar outra antes.` : erro.message;
     }
+    esperando = Boolean(guardado && aviso && volta === VAZIA);
     pacote = Object.assign(novo, {nome: arquivo.name});
     escolhendoVaga = null;
     for (const id of ['termo', 'tipo', 'sexo'])
@@ -355,7 +376,7 @@ async function usarArquivo(arquivo) {
     dizer(aviso);
     listarPecas();
     mostrarSalvos();
-    escolher(mantida);
+    trocarSelecao(volta);
     return true;
 }
 function mostrarEstado() {
@@ -463,6 +484,7 @@ async function renomear(chave, nome) {
         armario.renomear(chave, novo);
         if (chave === aberto)
             el('nome').value = novo.trim();
+        anotar();
         dizer('');
     } catch (erro) {
         dizerErro(erro);
@@ -475,6 +497,7 @@ async function apagar(chave, nome) {
     armario.apagar(chave);
     if (chave === aberto)
         aberto = null;
+    anotar();
     mostrarSalvos();
 }
 el('salvar').onsubmit = async evento => {
@@ -487,6 +510,7 @@ el('salvar').onsubmit = async evento => {
             !await perguntar(`“${igual.nome}” já está salvo. Trocar pela montagem atual?`, 'Trocar'))
             return;
         aberto = armario.salvar(montagem, igual?.chave);
+        anotar();
         navigator.storage?.persist?.().catch(() => {});
         dizer(`Salvei “${montagem.nome}” neste navegador.`);
     } catch (erro) {
