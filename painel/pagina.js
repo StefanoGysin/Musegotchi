@@ -420,8 +420,10 @@ addEventListener('drop', async evento => {
 });
 
 async function oferecerUltimo() {
-    if (!podeLembrar())
+    if (!podeLembrar()) {
+        dizer('Este navegador não deixa o painel lembrar o último pacote. O Chrome e o Edge deixam. Os personagens salvos em um navegador não aparecem no outro.');
         return;
+    }
     const referencia = await recuperar().catch(() => null);
     if (!referencia || pacote)
         return;

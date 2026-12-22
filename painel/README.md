@@ -6,8 +6,8 @@ seu computador, sem internet, e ainda não conversa com a placa.
 ## Como abrir
 
 No Windows, dê dois cliques em `abrir.cmd`. Precisa do Python 3.8 ou mais novo. A página abre
-no navegador padrão: use o Chrome ou o Edge. A janela preta é o servidor: deixe aberta enquanto
-usa e feche pra encerrar.
+no Chrome ou, se ele não existir, no Edge. A janela preta é o servidor: deixe aberta enquanto usa
+e feche pra encerrar.
 
 Em outro sistema, rode `python3 painel/servidor.py`.
 
@@ -18,9 +18,10 @@ Em outro sistema, rode `python3 painel/servidor.py`.
 Da próxima vez aparece o botão **Reabrir**. O navegador pede a sua permissão e pode oferecer
 deixar o arquivo sempre liberado.
 
-Os personagens ficam salvos no navegador, no endereço `http://127.0.0.1:8766/`. Limpar os dados
-do navegador apaga todos. Pra guardar ou levar pra outro computador, use **Exportar**. O arquivo
-leva só a lista de peças: quem importar precisa ter um pacote com elas.
+Os personagens ficam salvos no navegador, no endereço `http://127.0.0.1:8766/`. Outro navegador
+não os vê, e limpar os dados do navegador apaga todos. Pra guardar ou levar pra outro
+computador, use **Exportar**. O arquivo leva só a lista de peças: quem importar precisa ter um
+pacote com elas.
 
 ## Formato do pacote
 

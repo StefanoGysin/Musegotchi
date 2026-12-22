@@ -6,6 +6,7 @@ Entrega apenas os arquivos da página e nada recebe. Só usa a biblioteca padrã
 import http.client
 import re
 import socket
+import subprocess
 import sys
 import webbrowser
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -69,6 +70,38 @@ def painel_ja_aberto():
         conexao.close()
 
 
+def navegador_preferido():
+    """Caminho do Chrome ou, na falta, do Edge, pelo registro do Windows. None em outros casos.
+
+    Os personagens ficam em cada navegador, então o painel abre sempre no mesmo. Só estes dois
+    lembram o último pacote.
+    """
+    if sys.platform != "win32":
+        return None
+    import winreg
+    for programa in ("chrome.exe", "msedge.exe"):
+        for raiz in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                caminho = winreg.QueryValue(raiz, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{programa}")
+            except OSError:
+                continue
+            if Path(caminho.strip('"')).is_file():
+                return caminho.strip('"')
+    return None
+
+
+def abrir_pagina():
+    endereco, navegador = f"http://{ENDERECO}/", navegador_preferido()
+    if navegador:
+        try:
+            subprocess.Popen([navegador, endereco])
+            return
+        except OSError:
+            pass
+    print("Não encontrei o Chrome nem o Edge. Vou usar o navegador padrão, que pode não lembrar o último pacote.")
+    webbrowser.open(endereco)
+
+
 def main():
     abrir = "--sem-navegador" not in sys.argv[1:]
     try:
@@ -77,7 +110,7 @@ def main():
         if painel_ja_aberto():
             print("O painel já está aberto em outra janela. Vou só mostrar a página de novo.")
             if abrir:
-                webbrowser.open(f"http://{ENDERECO}/")
+                abrir_pagina()
             return 0
         print(f"A porta {PORTA} está ocupada por outro programa, e o painel precisa dela.\n"
               "Feche o outro programa, ou reinicie o computador, e abra o painel de novo.\n"
@@ -87,7 +120,7 @@ def main():
         print(f"Painel do Musegotchi em http://{ENDERECO}/\n\nDeixe esta janela aberta enquanto usa o painel. "
               "Para encerrar, feche a janela.", flush=True)
         if abrir:
-            webbrowser.open(f"http://{ENDERECO}/")
+            abrir_pagina()
         try:
             servidor.serve_forever()
         except KeyboardInterrupt:
