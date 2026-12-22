@@ -1,8 +1,8 @@
 // Leitor de ZIP que pede só os trechos necessários do arquivo. Conhece o contêiner e o CRC,
 // nada do conteúdo. Não abre ZIP64, criptografia nem compressão além de Deflate.
+import {LIMITES} from './limites.js';
 
 const CAUDA = 65557; // fim do diretório (22 bytes) mais o maior comentário possível
-const MAX_MEMBRO = 64 * 2 ** 20;
 const FOLGA = 1024;
 const utf8 = new TextDecoder('utf-8', {fatal: true});
 
@@ -78,6 +78,8 @@ export async function abrirZip(arquivo) {
     if (disco || posicao + bytes !== inicioCauda + fim)
         throw new ErroDoPacote('O arquivo está cortado ou incompleto: o índice do ZIP não está onde deveria.');
 
+    if (bytes > LIMITES.bytesDoDiretorio)
+        throw new ErroDoPacote('O índice deste ZIP é grande demais para o painel.');
     const diretorio = await trecho(posicao, posicao + bytes);
     const v = vista(diretorio);
     const entradas = new Map();
@@ -105,13 +107,16 @@ export async function abrirZip(arquivo) {
         throw erro instanceof ErroDoPacote ? erro : new ErroDoPacote('O índice do ZIP está danificado.');
     }
 
-    function entrada(caminho) {
+    // maximo é o teto em bytes, já descomprimido, que quem pede aceita para este arquivo.
+    function entrada(caminho, maximo) {
         const e = entradas.get(caminho);
         if (!e)
             throw new ErroDoPacote(`falta o arquivo ${caminho}`);
         if (e.cifrado || (e.metodo !== 0 && e.metodo !== 8))
             throw new ErroDoPacote(`${caminho} usa uma compressão que o painel não abre`);
-        if (e.tamanho > MAX_MEMBRO || (e.metodo === 0 && e.comprimido !== e.tamanho) ||
+        if (e.tamanho > maximo)
+            throw new ErroDoPacote(`${caminho} é grande demais para o painel`);
+        if ((e.metodo === 0 && e.comprimido !== e.tamanho) ||
             e.posicao + 30 + e.nome + e.comprimido > posicao)
             throw new ErroDoPacote(`${caminho} tem tamanho ou posição impossível`);
         return e;
@@ -146,21 +151,21 @@ export async function abrirZip(arquivo) {
     }
 
     // Arquivos vizinhos vêm numa leitura só. Espalhados, cada um tem a sua.
-    async function lerVarios(caminhos) {
-        const es = caminhos.map(entrada);
+    async function lerVarios(caminhos, maximo) {
+        const es = caminhos.map(c => entrada(c, maximo));
         if (!es.length)
             return [];
         const inicio = Math.min(...es.map(e => e.posicao));
         const final = Math.max(...es.map(e => e.posicao + 30 + e.nome + e.comprimido)) + FOLGA;
         const uteis = es.reduce((s, e) => s + e.comprimido + e.nome + 30, 0);
         if (final - inicio > 2 * uteis + 2 ** 20)
-            return Promise.all(caminhos.map(ler));
+            return Promise.all(caminhos.map(c => ler(c, maximo)));
         const bloco = await trecho(inicio, Math.min(final, arquivo.size));
         return Promise.all(es.map(e => extrair(e, bloco, inicio)));
     }
 
-    async function ler(caminho) {
-        const e = entrada(caminho);
+    async function ler(caminho, maximo) {
+        const e = entrada(caminho, maximo);
         const final = e.posicao + 30 + e.nome + e.comprimido + FOLGA;
         return extrair(e, await trecho(e.posicao, Math.min(final, arquivo.size)), e.posicao);
     }

@@ -9,7 +9,7 @@
 //
 // regras traz modos, que liga cada ação ao jeito de tocar (olhar, repetir, umaVez, pose ou ultimo),
 // e direcaoMaisProxima(dx, dy). As ações parado, andar e sentar precisam existir. As demais e a
-// numeração das direções são de quem chama.
+// numeração das direções são de quem chama. maxPixels limita as sequências que ficam guardadas.
 
 export function vetorSetas(teclas) {
     return {
@@ -66,13 +66,14 @@ function sequencia(quadros, modo) {
 }
 
 // inicial retoma posição, ação, direção e olhar de uma cena anterior.
-export function criarCena(fonte, area, {modos, direcaoMaisProxima}, inicial = {}) {
+export function criarCena(fonte, area, {modos, direcaoMaisProxima, maxPixels = Infinity}, inicial = {}) {
     const estado = {
         x: (area.esquerda + area.direita) / 2, y: (area.topo + area.fundo) / 2,
         acao: 'parado', direcao: 0, olhar: 0, ...inicial, destino: null, teclas: new Set(),
         quadro: null, aviso: '', carregando: true
     };
     Object.assign(estado, limitar(estado, area));
+    // Sequências prontas, da mais antiga para a mais recente. O total de pixels tem teto.
     const cache = new Map();
     let pedidoAtual, atual, inicio, anterior;
 
@@ -120,13 +121,29 @@ export function criarCena(fonte, area, {modos, direcaoMaisProxima}, inicial = {}
             cache.set(chave, entrada);
             // A resposta só preenche a própria entrada. A cena pode já estar em outra direção.
             Promise.resolve().then(() => fonte(acao, direcao)).then(qs => sequencia(qs, modos[acao]))
-                .then(dados => entrada.dados = dados, () => {
+                .then(dados => {
+                    entrada.dados = dados;
+                    aparar();
+                }, () => {
                     entrada.falhou = true;
                     cache.delete(chave);
                 });
         }
         pedidoAtual = cache.get(chave);
+        cache.delete(chave);
+        cache.set(chave, pedidoAtual);
         return pedidoAtual;
+    }
+
+    function aparar() {
+        const pesar = e => e.dados ? [...e.dados.values()].flatMap(c => c.quadros).reduce((s, q) => s + (q.imagem?.width * q.imagem?.height || 0), 0) : 0;
+        let total = [...cache.values()].reduce((s, e) => s + pesar(e), 0);
+        for (const [chave, entrada] of cache) {
+            if (total <= maxPixels || entrada === pedidoAtual)
+                break;
+            total -= pesar(entrada);
+            cache.delete(chave);
+        }
     }
 
     function novoComando() {

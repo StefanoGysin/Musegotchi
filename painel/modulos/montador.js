@@ -1,7 +1,9 @@
 // Monta os quadros de um personagem a partir das peças abertas do pacote, só com cálculo.
 // Um personagem é {base, cabeca, chapeus: {alto, meio, baixo}}. A cabeça e cada chapéu podem faltar.
 // Não usa página nem canvas, para poder rodar em segundo plano.
-import {compor, transformar} from './pixels.js';
+import {LIMITES} from './limites.js';
+import {ErroDoPacote, indiceDaImagem} from './pacote.js';
+import {compor, medir, transformar} from './pixels.js';
 import {intervalos} from './relogio.js';
 
 const VAGAS = ['alto', 'meio', 'baixo'];
@@ -20,22 +22,21 @@ function encaixe(fixo, movel, compararAtributo = true) {
     return [a.x - b.x, a.y - b.y];
 }
 
-export function desenharClipes(peca, clipes) {
-    const partes = [];
-    for (const c of clipes) {
-        const indice = c.idx + (c.tipo === 1 ? peca.indexadas : 0);
-        // Referências além da lista ficam sem desenho, como no ro-sprites. O pacote as declara em avisos.
-        if (c.idx < 0 || indice >= peca.imagens.length)
-            continue;
-        const imagem = transformar(peca.imagens[indice], c);
-        partes.push({imagem, x: c.x - Math.floor(imagem.w / 2), y: c.y - Math.floor(imagem.h / 2)});
-    }
-    return compor(partes);
+// Pares de clipe e imagem que serão desenhados. Uma referência que não existe fica sem desenho,
+// nunca com outra imagem no lugar. O pacote só a aceita quando a declara em avisos.
+function visiveis(peca, clipes) {
+    return clipes.map(c => [c, peca.imagens[indiceDaImagem(peca, c)]]).filter(([, imagem]) => imagem);
 }
 
-// Produz {imagem, origem, duracao, movimento, invertido}. O intervalo transparente conserva a duração
-// e o movimento da base, com imagem e origem nulas.
-export function* montar({base, cabeca, chapeus}, acao, unidadeMs) {
+export function desenharClipes(peca, clipes) {
+    return compor(visiveis(peca, clipes).map(([c, original]) => {
+        const imagem = transformar(original, c);
+        return {imagem, x: c.x - Math.floor(imagem.w / 2), y: c.y - Math.floor(imagem.h / 2)};
+    }));
+}
+
+// Descreve cada quadro da ação sem desenhar: {ms, movimento, invertido, partes: [{peca, clipes, dx, dy}]}.
+function* planejar({base, cabeca, chapeus}, acao, unidadeMs) {
     if (!base.acoes[acao])
         throw new Error('A base não tem este gesto nesta direção.');
     const pecas = new Map([['base', base], ['cabeca', cabeca], ...VAGAS.map(v => [v, chapeus[v]])].filter(([, p]) => p));
@@ -66,12 +67,62 @@ export function* montar({base, cabeca, chapeus}, acao, unidadeMs) {
                     }
                 }
                 // Na cabeça vale só o segundo clipe. Os outros são sobras do desenho original.
-                const clipes = camada === 'cabeca' ? movimento.clipes.slice(1, 2) : movimento.clipes;
-                const {imagem, origem} = desenharClipes(pecas.get(camada), clipes);
-                if (imagem)
-                    partes.push({imagem, x: dx - origem[0], y: dy - origem[1]});
+                partes.push({peca: pecas.get(camada), clipes: camada === 'cabeca' ? movimento.clipes.slice(1, 2) : movimento.clipes, dx, dy});
             }
-            yield {...compor(partes), duracao: ms, movimento: m, invertido};
+            yield {ms, movimento: m, invertido, partes};
         }
+    }
+}
+
+// Acrescenta um quadro ao trabalho somado e recusa quando passa do teto. repeticoes(peca) conta os movimentos dela.
+function somar(total, partes, repeticoes) {
+    const caixas = [];
+    for (const {peca, clipes, dx, dy} of partes)
+        for (const [c, imagem] of visiveis(peca, clipes)) {
+            const [w, h] = medir(imagem, c), x = dx + c.x - Math.floor(w / 2), y = dy + c.y - Math.floor(h / 2);
+            caixas.push({peca, area: w * h, x0: x, y0: y, x1: x + w, y1: y + h});
+        }
+    const menor = k => Math.min(...caixas.map(c => c[k])), maior = k => Math.max(...caixas.map(c => c[k]));
+    const largura = caixas.length ? maior('x1') - menor('x0') : 0, altura = caixas.length ? maior('y1') - menor('y0') : 0;
+    total.quadros++;
+    total.pixels += largura * altura + caixas.reduce((s, c) => s + c.area, 0);
+    total.lado = Math.max(total.lado, largura, altura);
+    const excesso = total.quadros > LIMITES.quadrosDaAcao ? 'quadros' : total.lado > LIMITES.ladoDoQuadro ? 'espaço' :
+        total.pixels > LIMITES.pixelsDaAcao ? 'pixels' : null;
+    if (!excesso)
+        return;
+    // A culpa é de quem repete mais movimentos, ou de quem é maior ou se estende para mais longe do centro.
+    const alcance = c => Math.max(c.area, ...[c.x0, c.y0, c.x1, c.y1].map(Math.abs));
+    const {peca} = excesso === 'quadros' ? partes.reduce((a, b) => repeticoes(b.peca) > repeticoes(a.peca) ? b : a) :
+        caixas.reduce((a, b) => alcance(b) > alcance(a) ? b : a);
+    throw new ErroDoPacote(`Peça ${peca.id}: este gesto pede ${excesso} demais para o painel e não aparece.`);
+}
+
+// Soma o trabalho da ação inteira antes de desenhar. Devolve {quadros, pixels, lado}.
+export function medirAcao(personagem, acao, unidadeMs) {
+    const total = {quadros: 0, pixels: 0, lado: 0};
+    for (const {partes} of planejar(personagem, acao, unidadeMs))
+        somar(total, partes, p => p.acoes[acao].movimentos.length);
+    return total;
+}
+
+// Um movimento de uma peça sozinha, para miniaturas.
+export function desenharSozinha(peca, clipes) {
+    somar({quadros: 0, pixels: 0, lado: 0}, [{peca, clipes, dx: 0, dy: 0}], () => 0);
+    return desenharClipes(peca, clipes);
+}
+
+// Produz {imagem, origem, duracao, movimento, invertido}. O intervalo transparente conserva a duração
+// e o movimento da base, com imagem e origem nulas.
+export function* montar(personagem, acao, unidadeMs) {
+    medirAcao(personagem, acao, unidadeMs);
+    for (const {ms, movimento, invertido, partes} of planejar(personagem, acao, unidadeMs)) {
+        const desenhos = [];
+        for (const {peca, clipes, dx, dy} of partes) {
+            const {imagem, origem} = desenharClipes(peca, clipes);
+            if (imagem)
+                desenhos.push({imagem, x: dx - origem[0], y: dy - origem[1]});
+        }
+        yield {...compor(desenhos), duracao: ms, movimento, invertido};
     }
 }

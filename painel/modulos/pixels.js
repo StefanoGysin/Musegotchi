@@ -51,17 +51,8 @@ function multiplicar(im, cor) {
     return {w: im.w, h: im.h, px};
 }
 
-// Sentido anti-horário, em graus, com a tela expandida para caber.
-function girar(im, graus) {
-    const {w, h} = im, g = (graus % 360 + 360) % 360;
-    if (g === 0)
-        return im;
-    if (g === 180)
-        return mapear(im, w, h, (x, y) => (h - 1 - y) * w + w - 1 - x);
-    if (g === 90)
-        return mapear(im, h, w, (x, y) => x * w + w - 1 - y);
-    if (g === 270)
-        return mapear(im, h, w, (x, y) => (h - 1 - x) * w + y);
+// Tamanho da tela expandida e a conta inversa do giro livre, sem tocar em pixel.
+function planejarGiro(w, h, g) {
     const quinze = v => Number(v.toFixed(15)), r = -(g * (Math.PI / 180));
     const seno = quinze(Math.sin(r)), cosseno = quinze(Math.cos(r)), menosSeno = quinze(-Math.sin(r));
     let tx = 0, ty = 0;
@@ -72,21 +63,51 @@ function girar(im, graus) {
     const cantos = [levar(0, 0), levar(w, 0), levar(w, h), levar(0, h)];
     const lado = k => Math.ceil(Math.max(...cantos.map(c => c[k]))) - Math.floor(Math.min(...cantos.map(c => c[k])));
     const nw = lado(0), nh = lado(1);
-    conferirArea(nw * nh);
     [tx, ty] = levar(-(nw - w) / 2, -(nh - h) / 2);
     // O Pillow percorre a saída em ponto fixo 16.16.
     const fixo = v => Math.floor(v * 65536 + .5);
     const xx = fixo(cosseno), xy = fixo(seno), yx = fixo(menosSeno), yy = fixo(cosseno);
     const x0 = fixo(tx + cosseno * .5 + seno * .5), y0 = fixo(ty + menosSeno * .5 + cosseno * .5);
-    return mapear(im, nw, nh, (x, y) => {
+    return {nw, nh, origem(x, y) {
         const sx = (x0 + y * xy + x * xx) >> 16, sy = (y0 + y * yy + x * yx) >> 16;
         return sx < 0 || sx >= w || sy < 0 || sy >= h ? -1 : sy * w + sx;
-    });
+    }};
+}
+
+const volta = graus => (graus % 360 + 360) % 360;
+
+// Sentido anti-horário, em graus, com a tela expandida para caber.
+function girar(im, graus) {
+    const {w, h} = im, g = volta(graus);
+    if (g === 0)
+        return im;
+    if (g === 180)
+        return mapear(im, w, h, (x, y) => (h - 1 - y) * w + w - 1 - x);
+    if (g === 90)
+        return mapear(im, h, w, (x, y) => x * w + w - 1 - y);
+    if (g === 270)
+        return mapear(im, h, w, (x, y) => (h - 1 - x) * w + y);
+    const {nw, nh, origem} = planejarGiro(w, h, g);
+    conferirArea(nw * nh);
+    return mapear(im, nw, nh, origem);
+}
+
+const escalado = (lado, fator) => Math.max(1, arredondar(lado * Math.abs(fator)));
+
+// Largura e altura que transformar vai produzir, só com conta. Serve para recusar trabalho antes de começar.
+export function medir({w, h}, c) {
+    const lw = escalado(w, c.sx), lh = escalado(h, c.sy), g = volta(-c.rot);
+    if (g % 180 === 0)
+        return [lw, lh];
+    if (g % 90 === 0)
+        return [lh, lw];
+    const {nw, nh} = planejarGiro(lw, lh, g);
+    return [nw, nh];
 }
 
 // Aplica cor, escala, espelho e giro de um clipe, nesta ordem.
 export function transformar(im, c) {
-    const w = Math.max(1, arredondar(im.w * Math.abs(c.sx))), h = Math.max(1, arredondar(im.h * Math.abs(c.sy)));
+    const w = escalado(im.w, c.sx), h = escalado(im.h, c.sy);
     conferirArea(w * h);
     if (c.rgba.some(v => v !== 255))
         im = multiplicar(im, c.rgba);

@@ -1,29 +1,43 @@
 // Decodificador dos dois tipos de PNG do pacote: 8 bits por índice e RGBA de 8 bits por canal.
 // Lê direto dos bytes porque o canvas perde os índices e a cor dos pixels transparentes.
-import {ErroDoPacote, inflar} from './zip.js';
+import {ErroDoPacote, crc32, inflar} from './zip.js';
 
 const ASSINATURA = [137, 80, 78, 71, 13, 10, 26, 10];
 
+// Separa os blocos e confere o CRC, a ordem e a repetição de cada um.
 function partes(bytes) {
     const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     if (ASSINATURA.some((b, i) => bytes[i] !== b))
         throw new ErroDoPacote('não é um PNG');
-    const achados = {idat: []};
-    let p = 8, fim = false;
-    while (!fim) {
+    const unicos = new Map(), idat = [];
+    let p = 8, anterior = '';
+    while (anterior !== 'IEND') {
         if (p + 12 > bytes.length || p + 12 + v.getUint32(p) > bytes.length)
             throw new ErroDoPacote('PNG cortado');
         const tamanho = v.getUint32(p);
         const tipo = String.fromCharCode(...bytes.subarray(p + 4, p + 8));
         const dados = bytes.subarray(p + 8, p + 8 + tamanho);
+        if (crc32(bytes.subarray(p + 4, p + 8 + tamanho)) !== v.getUint32(p + 8 + tamanho))
+            throw new ErroDoPacote(`PNG danificado: o CRC do bloco ${JSON.stringify(tipo)} não confere`);
+        const conhecido = ['IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND'].includes(tipo);
+        // Um bloco desconhecido só pode ser ignorado quando o nome começa com minúscula.
+        if (!conhecido && !/^[a-z][A-Za-z]{3}$/.test(tipo))
+            throw new ErroDoPacote(`PNG com um bloco que o painel não conhece: ${JSON.stringify(tipo)}`);
+        const foraDeOrdem = (anterior === '') !== (tipo === 'IHDR') || (tipo !== 'IDAT' && unicos.has(tipo)) ||
+            (tipo === 'IDAT' && idat.length && anterior !== 'IDAT') || (['PLTE', 'tRNS'].includes(tipo) && idat.length) ||
+            (tipo === 'PLTE' && unicos.has('tRNS')) || (tipo === 'IEND' && (!idat.length || tamanho));
+        if (foraDeOrdem)
+            throw new ErroDoPacote(`PNG com a estrutura errada no bloco ${tipo}`);
         if (tipo === 'IDAT')
-            achados.idat.push(dados);
-        else
-            achados[tipo] = dados;
-        fim = tipo === 'IEND';
+            idat.push(dados);
+        else if (conhecido)
+            unicos.set(tipo, dados);
+        anterior = tipo;
         p += 12 + tamanho;
     }
-    return achados;
+    if (p !== bytes.length)
+        throw new ErroDoPacote('PNG com dados sobrando no fim');
+    return {IHDR: unicos.get('IHDR'), PLTE: unicos.get('PLTE'), tRNS: unicos.get('tRNS'), idat};
 }
 
 function desfazerFiltros(cru, linha, altura, bpp) {
@@ -57,14 +71,18 @@ function desfazerFiltros(cru, linha, altura, bpp) {
 // plte e trns são null na imagem de cor direta.
 export async function lerPng(bytes, {largura, altura, indexada}) {
     const {IHDR, PLTE, tRNS, idat} = partes(bytes);
-    if (IHDR?.length !== 13 || !idat.length)
-        throw new ErroDoPacote('PNG sem cabeçalho ou sem pixels');
+    if (IHDR.length !== 13)
+        throw new ErroDoPacote('PNG com o cabeçalho errado');
     const v = new DataView(IHDR.buffer, IHDR.byteOffset, 13);
     if (v.getUint32(0) !== largura || v.getUint32(4) !== altura)
         throw new ErroDoPacote(`o PNG mede ${v.getUint32(0)}×${v.getUint32(4)}, mas a ficha diz ${largura}×${altura}`);
-    const [bits, tipo, , , entrelacado] = IHDR.subarray(8);
-    if (bits !== 8 || entrelacado || tipo !== (indexada ? 3 : 6))
+    const [bits, tipo, compressao, filtro, entrelacado] = IHDR.subarray(8);
+    if (bits !== 8 || tipo !== (indexada ? 3 : 6))
         throw new ErroDoPacote(`o PNG deveria ser ${indexada ? 'indexado' : 'RGBA'} de 8 bits`);
+    if (compressao || filtro || entrelacado)
+        throw new ErroDoPacote('o PNG declara um método de compressão, filtro ou entrelaçamento que o painel não abre');
+    if (!indexada && tRNS)
+        throw new ErroDoPacote('o PNG RGBA não pode ter um bloco tRNS');
     const bpp = indexada ? 1 : 4, linha = largura * bpp;
     const comprimido = new Uint8Array(await new Blob(idat).arrayBuffer());
     const px = desfazerFiltros(await inflar(comprimido, 'deflate', (linha + 1) * altura), linha, altura, bpp);
