@@ -50,6 +50,8 @@ class Pedido(SimpleHTTPRequestHandler):
 
 
 class Servidor(ThreadingHTTPServer):
+    # A página pede todos os módulos de uma vez. Com a fila padrão, de 5, o Windows recusa parte deles.
+    request_queue_size = 128
     # cuidado: no Windows a reutilização de endereço deixaria dois programas na mesma porta.
     allow_reuse_address = sys.platform != "win32"
 

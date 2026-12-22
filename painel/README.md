@@ -36,7 +36,7 @@ montagens exportadas.
 
 ## Como testar
 
-Precisa do Node 22. Na raiz do repositório:
+Precisa do Node 22 e, para testar o servidor, do Python. Na raiz do repositório:
 
     node --test painel/tests/*.test.mjs
 
