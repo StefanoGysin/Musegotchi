@@ -6,8 +6,8 @@ seu computador, sem internet, e ainda não conversa com a placa.
 ## Como abrir
 
 No Windows, dê dois cliques em `abrir.cmd`. Precisa do Python 3.8 ou mais novo. A página abre
-no Chrome ou, se ele não existir, no Edge. A janela preta é o servidor: deixe aberta enquanto usa
-e feche pra encerrar.
+no Chrome ou, se ele não existir, no Edge. Sem nenhum dos dois, abre no navegador padrão. A janela
+preta é o servidor: deixe aberta enquanto usa e feche pra encerrar.
 
 Em outro sistema, rode `python3 painel/servidor.py`.
 
@@ -23,13 +23,18 @@ não os vê, e limpar os dados do navegador apaga todos. Pra guardar ou levar pr
 computador, use **Exportar**. O arquivo leva só a lista de peças: quem importar precisa ter um
 pacote com elas.
 
+Só dá pra salvar um personagem que está inteiro no palco. Se outra aba mudar um salvo enquanto
+você decide se troca, renomeia ou apaga, o painel não faz nada e mostra como ele está agora.
+
 ## Formato do pacote
 
 O painel abre a coleção de peças exportada pelo ro-sprites, versão 1: um ZIP com
 `manifesto.json`, uma ficha `pecas/<id>/peca.json` por peça e os PNGs `pecas/<id>/<n>.png`.
 
-Ele lê o índice e só as peças escolhidas. Cada uma passa por CRC, SHA-256, ficha contra índice,
-tamanho dos PNGs, paleta e transparência. Se algo não bate, a peça é recusada com o motivo.
+Ele lê o índice, as peças escolhidas e, para as miniaturas, a ficha e as imagens do primeiro
+quadro das peças que aparecem na lista. Confere CRC, SHA-256, ficha contra índice, avisos,
+estrutura dos PNGs, paleta e transparência. Se algo não bate, o pacote ou a peça é recusado com o
+motivo.
 
 Os pacotes não fazem parte deste repositório. O `.gitignore` desta pasta segura os ZIPs e as
 montagens exportadas.
@@ -48,22 +53,30 @@ Ao mexer no montador ou no leitor de pacotes, refaça também os quadros de refe
     node painel/ferramentas/conferir_referencias.mjs <pacote.zip> <pasta das referências>
 
 A pasta traz, para cada personagem, `<nome>-montagem.csv` com os quadros e `<nome>-pecas.csv`
-com as peças. O comando compara todas as colunas e sai com erro se houver divergência.
+com as peças. O comando exige os dois personagens, `simples` com 456 quadros e `dificil` com 848,
+compara todas as colunas e sai com erro se faltar algo ou houver divergência. Com `--avulsa` ele
+confere o que houver na pasta, mas isso não vale como verificação.
 
 ## Onde fica cada coisa
 
-- `pagina.js`: liga a página aos módulos.
+- `pagina.js`: desenha a página e entrega à mesa o que a pessoa faz.
+- `modulos/mesa.js`: decide o que está em cena, o que pode ser salvo e qual escolha vale.
 - `modulos/zip.js`, `png.js` e `pacote.js`: leitura e conferência do pacote.
+- `modulos/limites.js`: os tetos de tamanho e de trabalho, com os maiores valores reais.
 - `modulos/montador.js` e `pixels.js`: montagem dos quadros, só com cálculo.
 - `modulos/relogio.js`: a regra de tempo, inclusive a dos chapéus animados.
 - `modulos/ragnarok.js` e `roupas.js`: gestos, direções, vagas e conflitos.
 - `modulos/palco.js`: a cena, sem saber de onde vêm as peças.
 - `modulos/personagens.js`: personagens salvos e montagens em arquivo.
+- `modulos/rascunho.js`: a montagem da tela, que volta depois de recarregar.
+- `modulos/sessao.js`: a volta do último pacote e o pedido de permissão.
+- `modulos/lembrar.js` e `armazens.js`: o banco e o armazenamento do navegador.
 
 ## Limites
 
 - Não envia pra placa e não cria gestos.
 - Não monta capa, arma nem escudo.
 - Não abre ZIP64: o pacote pode ter até 65.534 arquivos.
+- Peça ou gesto que passe dos tetos de `modulos/limites.js` é recusado com o número da peça.
 - O tempo dos chapéus com mais quadros que a cabeça é uma dedução, ainda sem confirmação no jogo.
 - Lembrar o último pacote só funciona no Chrome e no Edge.
