@@ -1,5 +1,6 @@
-// Lembra o último pacote aberto. Guarda no navegador só a referência ao arquivo, nunca o conteúdo.
-// Depende da File System Access API, presente no Chrome e no Edge. Sem ela, nada é lembrado.
+// O banco do navegador. Lembra o último pacote aberto, só pela referência ao arquivo, nunca pelo conteúdo,
+// e conta as escritas nos personagens salvos, porque o banco é o mesmo para todas as abas.
+// Lembrar o pacote depende da File System Access API, presente no Chrome e no Edge.
 
 function banco() {
     return new Promise((resolver, rejeitar) => {
@@ -27,3 +28,5 @@ async function usar(modo, operar) {
 export const podeLembrar = () => 'showOpenFilePicker' in window;
 export const guardar = referencia => usar('readwrite', loja => loja.put(referencia, 'ultimo'));
 export const recuperar = () => usar('readonly', loja => loja.get('ultimo'));
+export const lerEscritas = async () => await usar('readonly', loja => loja.get('escritas')) ?? 0;
+export const gravarEscritas = numero => usar('readwrite', loja => loja.put(numero, 'escritas'));

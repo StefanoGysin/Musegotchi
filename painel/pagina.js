@@ -230,7 +230,7 @@ function preparar(novo, antigo) {
 }
 
 const {aba, geral, bloqueado} = abrirArmazens(window);
-const armario = criarArmario(geral, {trancar: criarTranca(navigator.locks)});
+const armario = criarArmario(geral, {trancar: criarTranca(navigator.locks, {contador: memoria, geral})});
 const mesa = criarMesa({abrirPacote, armario, rascunho: criarRascunho({aba, geral}), tela: {
     preparar, dizer, erro: dizerErro, perguntar, salvos: () => mostrarSalvos(),
     abrindo(nome) {
