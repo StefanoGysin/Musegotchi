@@ -453,6 +453,9 @@ function mostrarSalvos() {
 }
 el('salvar').onsubmit = async evento => {
     evento.preventDefault();
+    // O navegador pode ter preenchido o campo sem avisar. Vale o nome que está na tela.
+    if (el('nome').value !== mesa.estado().nome)
+        mesa.digitar(el('nome').value);
     await mesa.salvar();
     navigator.storage?.persist?.().catch(() => {});
 };
