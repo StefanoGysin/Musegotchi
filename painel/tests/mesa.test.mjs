@@ -201,3 +201,21 @@ test('armazenamento bloqueado vira memória, e a tranca sem travas roda direto',
     await assert.rejects(criarTranca({request: async (_, f) => f()})(async () => { vezes++; throw Error('da ação'); }), /da ação/);
     assert.equal(vezes, 1, 'o erro da ação não a repete');
 });
+
+test('a tranca espera este armazenamento enxergar a última escrita de outra aba', async () => {
+    let banco = 0, visto = '0';
+    const fila = {request: async (_, f) => f()}, contador = {lerEscritas: async () => banco, gravarEscritas: async n => { banco = n; }};
+    const geral = {getItem: () => visto, setItem: (_, v) => { visto = v; }};
+    const trancar = criarTranca(fila, {contador, geral});
+    await trancar(async () => {});
+    assert.deepEqual([banco, visto], [1, '1']);
+    // Outra aba escreveu a número 2, e este processo ainda não a enxerga.
+    banco = 2;
+    let rodou = false;
+    const espera = trancar(async () => { rodou = true; });
+    await new Promise(r => setTimeout(r, 30));
+    assert.equal(rodou, false);
+    visto = '2';
+    await espera;
+    assert.deepEqual([rodou, banco, visto], [true, 3, '3']);
+});
