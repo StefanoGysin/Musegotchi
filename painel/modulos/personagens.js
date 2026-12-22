@@ -1,0 +1,150 @@
+// Personagens salvos no navegador e montagens em arquivo. Guarda só quais peças usar, nunca os desenhos.
+// Cada personagem tem a própria chave no armazenamento, para uma gravação nunca tocar nas outras.
+import {problemas} from './roupas.js';
+
+const PREFIXO = 'musegotchi.personagem.';
+const FORMATO = 'musegotchi-montagem';
+const MAX_TEXTO = 64 * 1024;
+const MAX_NOME = 60;
+
+export class ErroDeMontagem extends Error {}
+
+const objeto = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+
+export function limparNome(nome) {
+    const limpo = String(nome).replace(/\s+/g, ' ').trim();
+    if (!limpo)
+        throw new ErroDeMontagem('Dê um nome ao personagem.');
+    if (limpo.length > MAX_NOME)
+        throw new ErroDeMontagem(`O nome passa de ${MAX_NOME} letras.`);
+    return limpo;
+}
+
+// Junto do ID vão o nome, o tipo, o sexo e o hash da ficha, para reconhecer a peça em outro pacote.
+export function criarMontagem(nome, selecao, entradas) {
+    if (!selecao.base)
+        throw new ErroDeMontagem('Escolha um corpo ou uma montaria antes de salvar.');
+    const marca = id => {
+        const {tipo, nome, sexo, sha256} = entradas.get(id);
+        return {id, tipo, nome, sexo, sha256};
+    };
+    return {
+        formato: FORMATO, versao: 1, nome: limparNome(nome), base: marca(selecao.base),
+        cabeca: selecao.cabeca ? marca(selecao.cabeca) : null,
+        chapeus: selecao.chapeus.map(c => ({...marca(c.id), ocupacao: c.ocupacao}))
+    };
+}
+
+export function lerMontagem(texto) {
+    if (texto.length > MAX_TEXTO)
+        throw new ErroDeMontagem('O arquivo é grande demais para ser uma montagem.');
+    let m;
+    try {
+        m = JSON.parse(texto);
+    } catch {
+        throw new ErroDeMontagem('O arquivo não é uma montagem: não consegui ler o conteúdo.');
+    }
+    if (!objeto(m) || m.formato !== FORMATO)
+        throw new ErroDeMontagem('O arquivo não é uma montagem do painel.');
+    if (m.versao !== 1)
+        throw new ErroDeMontagem(`A montagem é da versão ${m.versao}, e o painel só conhece a versão 1.`);
+    const peca = (p, onde) => {
+        if (!objeto(p) || !/^[0-9]+$/.test(p.id) || !['id', 'tipo', 'nome', 'sexo', 'sha256'].every(c => typeof p[c] === 'string'))
+            throw new ErroDeMontagem(`A montagem está incompleta: ${onde}.`);
+        const {id, tipo, nome, sexo, sha256} = p;
+        return {id, tipo, nome, sexo, sha256};
+    };
+    if (typeof m.nome !== 'string' || !Array.isArray(m.chapeus) || m.chapeus.length > 3 || m.cabeca === undefined)
+        throw new ErroDeMontagem('A montagem está incompleta: falta o nome ou a lista de peças.');
+    return {
+        formato: FORMATO, versao: 1, nome: limparNome(m.nome), base: peca(m.base, 'base inválida'),
+        cabeca: m.cabeca === null ? null : peca(m.cabeca, 'cabeça inválida'),
+        chapeus: m.chapeus.map((c, i) => {
+            const lida = peca(c, `chapéu ${i + 1} inválido`);
+            if (typeof c.ocupacao !== 'string')
+                throw new ErroDeMontagem(`A montagem está incompleta: chapéu ${i + 1} sem vaga.`);
+            return {...lida, ocupacao: c.ocupacao};
+        })
+    };
+}
+
+// Procura as peças no pacote aberto. Recusa inteira se faltar uma ou se o número for de outra peça.
+// mudadas lista as que têm o mesmo número e nome, mas conteúdo diferente do salvo.
+export function resolver(montagem, entradas) {
+    const pecas = [montagem.base, montagem.cabeca, ...montagem.chapeus].filter(Boolean);
+    const faltas = pecas.filter(p => !entradas.has(p.id)).map(p => `#${p.id} · ${p.nome}`);
+    if (faltas.length)
+        throw new ErroDeMontagem(`O pacote aberto não tem ${faltas.length === 1 ? 'a peça' : 'as peças'} ${faltas.join(', ')}.`);
+    const outras = pecas.filter(p => ['tipo', 'nome', 'sexo'].some(c => entradas.get(p.id)[c] !== p[c]));
+    if (outras.length)
+        throw new ErroDeMontagem('Neste pacote o número é de outra peça: ' +
+            outras.map(p => `#${p.id} era ${p.nome} e agora é ${entradas.get(p.id).nome}`).join(', ') + '.');
+    const selecao = {
+        base: montagem.base.id, cabeca: montagem.cabeca?.id ?? null,
+        chapeus: montagem.chapeus.map(({id, ocupacao}) => ({id, ocupacao}))
+    };
+    const erros = problemas(selecao, entradas);
+    if (erros.length)
+        throw new ErroDeMontagem(`A montagem não é válida. ${erros.join('. ')}.`);
+    return {selecao, mudadas: pecas.filter(p => entradas.get(p.id).sha256 !== p.sha256).map(p => p.id)};
+}
+
+const igual = (a, b) => a.localeCompare(b, 'pt-BR', {sensitivity: 'accent'}) === 0;
+
+// armazem segue a interface do localStorage.
+export function criarArmario(armazem, novaChave = () => crypto.randomUUID()) {
+    function listar() {
+        const salvos = [];
+        for (let i = 0; i < armazem.length; i++) {
+            const nomeDaChave = armazem.key(i);
+            if (!nomeDaChave.startsWith(PREFIXO))
+                continue;
+            const chave = nomeDaChave.slice(PREFIXO.length);
+            try {
+                const montagem = lerMontagem(armazem.getItem(nomeDaChave));
+                salvos.push({chave, nome: montagem.nome, montagem});
+            } catch (erro) {
+                // Um registro ilegível continua guardado e aparece na lista com o motivo.
+                salvos.push({chave, nome: 'Personagem ilegível', montagem: null, erro: erro.message});
+            }
+        }
+        return salvos.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR') || a.chave.localeCompare(b.chave));
+    }
+
+    function gravar(chave, montagem) {
+        try {
+            armazem.setItem(PREFIXO + chave, JSON.stringify(montagem));
+        } catch {
+            throw new ErroDeMontagem('O navegador não deixou salvar. O espaço pode ter acabado. Nada foi apagado.');
+        }
+        return chave;
+    }
+
+    const comNome = nome => listar().find(p => p.montagem && igual(p.nome, nome));
+
+    return {
+        listar, comNome,
+        salvar(montagem, chave = novaChave()) {
+            const outro = comNome(montagem.nome);
+            if (outro && outro.chave !== chave)
+                throw new ErroDeMontagem(`Já existe um personagem chamado “${outro.nome}”.`);
+            return gravar(chave, montagem);
+        },
+        renomear(chave, nome) {
+            const atual = listar().find(p => p.chave === chave);
+            if (!atual?.montagem)
+                throw new ErroDeMontagem('Este personagem não pode ser renomeado.');
+            return this.salvar({...atual.montagem, nome: limparNome(nome)}, chave);
+        },
+        // Nunca substitui um personagem: um nome repetido ganha um número.
+        importar(montagem) {
+            let nome = montagem.nome;
+            for (let n = 2; comNome(nome); n++)
+                nome = `${montagem.nome.slice(0, MAX_NOME - 6)} (${n})`;
+            return {chave: gravar(novaChave(), {...montagem, nome}), nome};
+        },
+        apagar(chave) {
+            armazem.removeItem(PREFIXO + chave);
+        }
+    };
+}
