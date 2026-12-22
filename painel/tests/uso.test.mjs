@@ -182,6 +182,15 @@ test('depois de um pacote com uma peça impossível, reabrir volta à última mo
     assert.equal(depois.lugares(), '9001 - - - -');
 });
 
+test('o nome que está no campo é o que se salva, mesmo sem ter sido digitado', async () => {
+    const a = await comAna();
+    // O navegador pode preencher o campo sozinho, sem avisar a página.
+    a.$('#nome').value = 'Bia';
+    a.$('#botaoSalvar').click();
+    await a.sossego();
+    assert.deepEqual(a.salvos(), ['Ana #9001', 'Bia #9001']);
+});
+
 // ---- Página ----
 
 test('com o armazenamento bloqueado, a página avisa e continua funcionando', async () => {
