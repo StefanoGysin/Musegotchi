@@ -5,19 +5,11 @@
 // {imagem, origem: [x, y], duracao, movimento}. A origem é o ponto do chão relativo ao canto
 // superior esquerdo do recorte. Cada subquadro traz sua duração em ms e o índice do movimento
 // da base, contado a partir de zero. Intervalos transparentes têm imagem e origem nulas.
-// A ação é uma chave de modos e a direção vai de 0 a 7 a partir do sul. A fonte rejeita a
-// promessa quando a sequência está indisponível.
-
-const modos = {
-    parado: 'olhar', andar: 'repetir', sentar: 'olhar', pegar: 'umaVez', preparar: 'repetir',
-    ataque1: 'umaVez', dano: 'umaVez', imovel1: 'pose', morrer: 'ultimo', imovel2: 'pose',
-    ataque2: 'umaVez', ataque3: 'umaVez', conjurar: 'umaVez'
-};
-
-export function direcaoMaisProxima(dx, dy) {
-    // Sul, sudoeste, oeste, noroeste, norte, nordeste, leste, sudeste. Y cresce para baixo.
-    return (Math.round(Math.atan2(-dx, dy) * 4 / Math.PI) + 8) % 8;
-}
+// A fonte rejeita a promessa quando a sequência está indisponível.
+//
+// regras traz modos, que liga cada ação ao jeito de tocar (olhar, repetir, umaVez, pose ou ultimo),
+// e direcaoMaisProxima(dx, dy). As ações parado, andar e sentar precisam existir. As demais e a
+// numeração das direções são de quem chama.
 
 export function vetorSetas(teclas) {
     return {
@@ -49,40 +41,7 @@ function movimento(estado) {
     return vetorSetas(estado.teclas);
 }
 
-function orientar(estado) {
-    if (modos[estado.acao] === 'umaVez')
-        return;
-    const {x, y} = movimento(estado);
-    if (x || y) {
-        estado.direcao = direcaoMaisProxima(x, y);
-        estado.acao = 'andar';
-    } else if (estado.acao === 'andar') {
-        estado.acao = 'parado';
-    }
-}
-
-function liberarTeclas(estado) {
-    estado.teclas.clear();
-    orientar(estado);
-}
-
-function interromper(estado) {
-    estado.destino = null;
-    liberarTeclas(estado);
-}
-
-function andar(estado, distancia, area) {
-    const vetor = movimento(estado);
-    if (estado.destino && distancia >= Math.hypot(vetor.x, vetor.y)) {
-        Object.assign(estado, estado.destino);
-        estado.destino = null;
-        orientar(estado);
-    } else {
-        Object.assign(estado, passo(estado, vetor, distancia, area));
-    }
-}
-
-function sequencia(quadros, acao) {
+function sequencia(quadros, modo) {
     if (!Array.isArray(quadros) || !quadros.some(q => q?.imagem))
         throw Error('Animação sem imagem.');
     const ciclos = new Map();
@@ -93,7 +52,7 @@ function sequencia(quadros, acao) {
                 origem.length !== 2 || !origem.every(Number.isFinite)))
             throw Error('Quadro inválido.');
         // Só as posturas de olhar têm um relógio independente por movimento do corpo.
-        const chave = modos[acao] === 'olhar' ? movimento : 0;
+        const chave = modo === 'olhar' ? movimento : 0;
         if (!ciclos.has(chave))
             ciclos.set(chave, {quadros: [], fins: [], duracao: 0});
         const ciclo = ciclos.get(chave);
@@ -106,14 +65,49 @@ function sequencia(quadros, acao) {
     return ciclos;
 }
 
-export function criarCena(fonte, area) {
+// inicial retoma posição, ação, direção e olhar de uma cena anterior.
+export function criarCena(fonte, area, {modos, direcaoMaisProxima}, inicial = {}) {
     const estado = {
         x: (area.esquerda + area.direita) / 2, y: (area.topo + area.fundo) / 2,
-        acao: 'parado', direcao: 0, olhar: 0, destino: null, teclas: new Set(),
+        acao: 'parado', direcao: 0, olhar: 0, ...inicial, destino: null, teclas: new Set(),
         quadro: null, aviso: '', carregando: true
     };
+    Object.assign(estado, limitar(estado, area));
     const cache = new Map();
     let pedidoAtual, atual, inicio, anterior;
+
+    function orientar(estado) {
+        if (modos[estado.acao] === 'umaVez')
+            return;
+        const {x, y} = movimento(estado);
+        if (x || y) {
+            estado.direcao = direcaoMaisProxima(x, y);
+            estado.acao = 'andar';
+        } else if (estado.acao === 'andar') {
+            estado.acao = 'parado';
+        }
+    }
+
+    function liberarTeclas(estado) {
+        estado.teclas.clear();
+        orientar(estado);
+    }
+
+    function interromper(estado) {
+        estado.destino = null;
+        liberarTeclas(estado);
+    }
+
+    function andar(estado, distancia, area) {
+        const vetor = movimento(estado);
+        if (estado.destino && distancia >= Math.hypot(vetor.x, vetor.y)) {
+            Object.assign(estado, estado.destino);
+            estado.destino = null;
+            orientar(estado);
+        } else {
+            Object.assign(estado, passo(estado, vetor, distancia, area));
+        }
+    }
 
     function obter() {
         const {acao, direcao} = estado;
@@ -125,7 +119,7 @@ export function criarCena(fonte, area) {
             const entrada = {chave};
             cache.set(chave, entrada);
             // A resposta só preenche a própria entrada. A cena pode já estar em outra direção.
-            Promise.resolve().then(() => fonte(acao, direcao)).then(qs => sequencia(qs, acao))
+            Promise.resolve().then(() => fonte(acao, direcao)).then(qs => sequencia(qs, modos[acao]))
                 .then(dados => entrada.dados = dados, () => {
                     entrada.falhou = true;
                     cache.delete(chave);
@@ -189,8 +183,6 @@ export function criarCena(fonte, area) {
     }
 
     function tocar(acao) {
-        if (modos[estado.acao] === 'umaVez')
-            return;
         novoComando();
         if (modos[acao] !== 'umaVez')
             interromper(estado);
@@ -217,13 +209,21 @@ export function criarCena(fonte, area) {
             estado.destino = destino.x === estado.x && destino.y === estado.y ? null : destino;
             orientar(estado);
         },
+        // Vira sem sair do lugar e mantém a ação em curso, que recomeça na nova direção.
+        virar(direcao) {
+            const {acao} = estado;
+            novoComando();
+            interromper(estado);
+            estado.acao = acao;
+            estado.direcao = direcao;
+        },
         olhar(lado) {
             if (modos[estado.acao] === 'olhar')
                 estado.olhar = estado.olhar === lado ? 0 : lado;
         },
         sentar: () => tocar(estado.acao === 'sentar' ? 'parado' : 'sentar'),
-        atacar: tocar,
-        soltar: () => interromper(estado)
+        soltar: () => interromper(estado),
+        liberarTeclas: () => liberarTeclas(estado)
     };
 }
 
@@ -260,11 +260,12 @@ function desenhar(ctx, area, estado) {
     ctx.drawImage(quadro.imagem, Math.round(x - quadro.origem[0]), Math.round(y - quadro.origem[1]));
 }
 
-export function abrirPalco(tela, fonte, {velocidade, ataque, gesto, informar, controles = [], atrasoMs = 0}) {
+// Devolve a cena, com a função fechar. O foco pode ir para um dos controles sem interromper a caminhada.
+export function abrirPalco(tela, fonte, {regras, inicial, velocidade, informar, controles = []}) {
     const ctx = tela.getContext('2d');
     // Margem para o recorte acima e ao redor da origem, inclusive na borda do chão.
     const area = {esquerda: 64, direita: tela.width - 64, topo: 174, fundo: tela.height - 24};
-    const cena = criarCena(fonte, area);
+    const cena = criarCena(fonte, area, regras, inicial);
     const eventos = new AbortController();
     const opcoes = {signal: eventos.signal};
     tela.addEventListener('click', evento => {
@@ -277,17 +278,13 @@ export function abrirPalco(tela, fonte, {velocidade, ataque, gesto, informar, co
         if (evento.ctrlKey || evento.altKey || evento.metaKey)
             return;
         const tecla = evento.key.toLowerCase();
-        if (!evento.key.startsWith('Arrow') && !['s', 'a', 'g', 'q', 'e'].includes(tecla))
+        if (!evento.key.startsWith('Arrow') && !['s', 'q', 'e'].includes(tecla))
             return;
         evento.preventDefault();
         if (evento.repeat)
             return;
         if (tecla === 's')
             cena.sentar();
-        else if (tecla === 'a')
-            cena.atacar(ataque());
-        else if (tecla === 'g')
-            cena.tocar(gesto());
         else if (tecla === 'q' || tecla === 'e')
             cena.olhar(tecla === 'q' ? 1 : 2);
         else
@@ -298,33 +295,22 @@ export function abrirPalco(tela, fonte, {velocidade, ataque, gesto, informar, co
             cena.seta(evento.key, false);
     }, opcoes);
     tela.addEventListener('blur', evento => {
-        if (controles.includes(evento.relatedTarget))
-            liberarTeclas(cena.estado);
+        if (controles.some(c => c.contains(evento.relatedTarget)))
+            cena.liberarTeclas();
         else
             cena.soltar();
     }, opcoes);
     window.addEventListener('blur', cena.soltar, opcoes);
     let relogio;
     function animar(agora) {
-        cena.atualizar(agora, velocidade());
-        // A imagem da seleção anterior só permanece enquanto a nova fonte ainda pode responder.
-        if (cena.estado.quadro || !cena.estado.carregando)
-            desenhar(ctx, area, cena.estado);
+        cena.atualizar(agora, velocidade);
+        desenhar(ctx, area, cena.estado);
         informar(cena.estado);
         relogio = requestAnimationFrame(animar);
     }
-    // Durante a troca de peças, acumular os comandos antes de pedir a primeira sequência.
-    function iniciar() {
-        relogio = requestAnimationFrame(animar);
-    }
-    let espera;
-    if (atrasoMs)
-        espera = setTimeout(iniciar, atrasoMs);
-    else
-        iniciar();
-    return () => {
-        clearTimeout(espera);
+    relogio = requestAnimationFrame(animar);
+    return {...cena, fechar() {
         cancelAnimationFrame(relogio);
         eventos.abort();
-    };
+    }};
 }
