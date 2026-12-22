@@ -1,6 +1,7 @@
 // Refaz os quadros de referência do ro-sprites com o montador do painel e compara todas as colunas.
 // Uso: node painel/ferramentas/conferir_referencias.mjs <pacote.zip> <pasta com *-montagem.csv e *-pecas.csv>
-// Só lê. Sai com erro se houver divergência ou se nada for conferido.
+// A verificação do projeto exige os dois personagens inteiros. Com --avulsa, confere o que houver na pasta,
+// e o resultado não vale como verificação. Só lê. Sai com erro se houver divergência ou se faltar algo.
 import {createHash} from 'node:crypto';
 import {openAsBlob} from 'node:fs';
 import {readFile, readdir} from 'node:fs/promises';
@@ -9,6 +10,7 @@ import {abrirPacote} from '../modulos/pacote.js';
 import {montar} from '../modulos/montador.js';
 import {problemas, vagaDeDesenho} from '../modulos/roupas.js';
 
+const EXIGIDOS = {simples: 456, dificil: 848}; // quadros de cada personagem
 const COLUNAS = ['act', 'grupo', 'direcao', 'quadro', 'movimento', 'ms', 'x', 'y', 'w', 'h', 'invertido', 'sha256_rgba'];
 
 const lerCsv = async arquivo => (await readFile(arquivo, 'utf8')).trim().split(/\r?\n/).map(l => l.split(','));
@@ -52,24 +54,34 @@ async function conferir(pacote, pasta, caso) {
             });
         }
     }
-    const iguais = quadros > 0 && quadros === linhas.length && Object.values(divergencias).every(n => !n);
-    console.log(`${iguais ? 'ok   ' : 'FALHA'} ${caso}: ${quadros} quadros montados, ${linhas.length} na referência, divergências`,
-        iguais ? 'nenhuma' : JSON.stringify(divergencias));
+    const iguais = quadros > 0 && quadros === linhas.length && (avulsa || quadros === EXIGIDOS[caso]) && Object.values(divergencias).every(n => !n);
+    const exigidos = avulsa ? '' : ` (a verificação exige ${EXIGIDOS[caso]})`;
+    console.log(`${iguais ? 'ok   ' : 'FALHA'} ${caso}: ${quadros} quadros montados, ${linhas.length} na referência${exigidos}, divergências`,
+        Object.values(divergencias).some(Boolean) ? JSON.stringify(divergencias) : 'nenhuma');
     return iguais;
 }
 
-const [zip, pasta] = process.argv.slice(2);
+const avulsa = process.argv.includes('--avulsa');
+const [zip, pasta] = process.argv.slice(2).filter(a => a !== '--avulsa');
 if (!zip || !pasta) {
-    console.error('Uso: node painel/ferramentas/conferir_referencias.mjs <pacote.zip> <pasta das referências>');
+    console.error('Uso: node painel/ferramentas/conferir_referencias.mjs [--avulsa] <pacote.zip> <pasta das referências>');
     process.exit(2);
 }
 const pacote = await abrirPacote(await openAsBlob(zip));
-const casos = (await readdir(pasta)).filter(n => n.endsWith('-montagem.csv')).map(n => n.slice(0, -'-montagem.csv'.length));
-if (!casos.length) {
+const achados = (await readdir(pasta)).filter(n => n.endsWith('-montagem.csv')).map(n => n.slice(0, -'-montagem.csv'.length));
+if (!achados.length) {
     console.error('Nenhuma referência *-montagem.csv nesta pasta. Nada foi conferido.');
+    process.exit(2);
+}
+const casos = avulsa ? achados : Object.keys(EXIGIDOS);
+const faltam = casos.filter(c => !achados.includes(c));
+if (faltam.length) {
+    console.error(`Falta a referência de: ${faltam.join(', ')}. A verificação do projeto exige ${Object.keys(EXIGIDOS).join(' e ')}. Nada foi conferido.`);
     process.exit(2);
 }
 let falhou = false;
 for (const caso of casos)
     falhou = !await conferir(pacote, pasta, caso) || falhou;
+console.log(avulsa ? 'Comparação avulsa. Não vale como verificação do projeto.' :
+    `Verificação do projeto: ${falhou ? 'FALHOU' : 'passou, com os dois personagens inteiros'}.`);
 process.exitCode = falhou ? 1 : 0;
