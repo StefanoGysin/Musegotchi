@@ -7,7 +7,8 @@ import {ErroDeMontagem, criarArmario, criarMontagem, lerMontagem, resolver} from
 import {desenharClipes, montar} from './modulos/montador.js';
 import {criarExibidor} from './modulos/exibidor.js';
 import {abrirPalco} from './modulos/palco.js';
-import {guardar, podeLembrar, recuperar} from './modulos/lembrar.js';
+import * as memoria from './modulos/lembrar.js';
+import {criarSessao} from './modulos/sessao.js';
 
 const el = id => document.getElementById(id);
 const numero = n => n.toLocaleString('pt-BR');
@@ -319,7 +320,8 @@ el('termo').oninput = el('tipo').onchange = el('sexo').onchange = () => { escolh
 
 let abertura = 0;
 
-async function usarArquivo(arquivo, referencia = null) {
+// Devolve se o pacote abriu e ainda é o último pedido.
+async function usarArquivo(arquivo) {
     const minha = ++abertura;
     el('estadoDoPacote').textContent = `Abrindo ${arquivo.name}…`;
     let novo;
@@ -327,13 +329,13 @@ async function usarArquivo(arquivo, referencia = null) {
         novo = await abrirPacote(arquivo);
     } catch (erro) {
         if (minha !== abertura)
-            return;
+            return false;
         mostrarEstado();
         dizerErro(new ErroDoPacote(`Não abri “${arquivo.name}”. ${erro.message}${pacote ? ' O pacote anterior continua aberto.' : ''}`));
-        return;
+        return false;
     }
     if (minha !== abertura)
-        return;
+        return false;
     // A montagem em curso só passa para o pacote novo se todas as peças forem as mesmas.
     let mantida = VAZIA, aviso = '';
     if (selecao.base) {
@@ -354,8 +356,7 @@ async function usarArquivo(arquivo, referencia = null) {
     listarPecas();
     mostrarSalvos();
     escolher(mantida);
-    if (referencia)
-        guardar(referencia).catch(() => {});
+    return true;
 }
 function mostrarEstado() {
     const fora = pacote?.excluidas ?? [];
@@ -363,22 +364,16 @@ function mostrarEstado() {
         (fora.length ? ` · Pacote parcial, sem ${fora.length > 3 ? numero(fora.length) + ' peças' : fora.map(e => '#' + e.id).join(', ')}` : '');
     el('estadoDoPacote').title = fora.map(e => `#${e.id}: ${e.motivo}`).join('\n');
 }
-async function usarReferencia(referencia) {
-    let arquivo;
-    try {
-        if (await referencia.requestPermission({mode: 'read'}) !== 'granted') {
-            dizer('O navegador não liberou a leitura do arquivo. Use “Abrir pacote”.', true);
-            return;
-        }
-        arquivo = await referencia.getFile();
-    } catch {
-        dizer(`Não encontrei “${referencia.name}” no lugar de antes. Use “Abrir pacote” para escolher de novo.`, true);
-        return;
+const sessao = criarSessao(memoria, {
+    dizer, temPacote: () => Boolean(pacote), abrirArquivo: usarArquivo, abrirPersonagem,
+    oferecer(nome) {
+        el('reabrir').textContent = `Reabrir ${nome}`;
+        el('reabrir').hidden = false;
     }
-    await usarArquivo(arquivo, referencia);
-}
+});
+el('reabrir').onclick = () => sessao.reabrir();
 el('abrir').onclick = async () => {
-    if (!podeLembrar()) {
+    if (!memoria.podeLembrar()) {
         el('arquivoDoPacote').click();
         return;
     }
@@ -390,13 +385,13 @@ el('abrir').onclick = async () => {
             el('arquivoDoPacote').click();
         return;
     }
-    await usarReferencia(referencia);
+    await sessao.usar(referencia);
 };
 el('arquivoDoPacote').onchange = evento => {
     const [arquivo] = evento.target.files;
     evento.target.value = '';
     if (arquivo)
-        usarArquivo(arquivo);
+        sessao.abrir(arquivo);
 };
 addEventListener('dragover', evento => {
     evento.preventDefault();
@@ -416,33 +411,12 @@ addEventListener('drop', async evento => {
         return;
     }
     const referencia = await espera?.catch(() => null);
-    usarArquivo(arquivo, referencia?.kind === 'file' ? referencia : null);
+    sessao.abrir(arquivo, referencia?.kind === 'file' ? referencia : null);
 });
-
-async function oferecerUltimo() {
-    if (!podeLembrar()) {
-        dizer('Este navegador não deixa o painel lembrar o último pacote. O Chrome e o Edge deixam. Os personagens salvos em um navegador não aparecem no outro.');
-        return;
-    }
-    const referencia = await recuperar().catch(() => null);
-    if (!referencia || pacote)
-        return;
-    if (await referencia.queryPermission({mode: 'read'}) === 'granted') {
-        await usarReferencia(referencia);
-        return;
-    }
-    el('reabrir').textContent = `Reabrir ${referencia.name}`;
-    el('reabrir').hidden = false;
-    el('reabrir').onclick = () => usarReferencia(referencia);
-}
 
 // ---- Personagens salvos ----
 
-function abrirSalvo(chave, montagem) {
-    if (!pacote) {
-        dizer(`Abra primeiro o pacote com as peças de “${montagem.nome}”.`, true);
-        return;
-    }
+function abrirPersonagem(chave, montagem) {
     try {
         const {selecao: nova, mudadas} = resolver(montagem, pacote.entradas);
         aberto = chave;
@@ -465,7 +439,7 @@ function mostrarSalvos() {
         const item = no('li', {className: 'salvo'}, no('strong', {textContent: nome}),
             no('small', {textContent: erro ?? [montagem.base, montagem.cabeca, ...montagem.chapeus].filter(Boolean).map(p => '#' + p.id).join(' ')}),
             no('div', {className: 'acoes'},
-                montagem && botao('Abrir', () => abrirSalvo(chave, montagem)),
+                montagem && botao('Abrir', () => sessao.abrirSalvo(chave, montagem).catch(dizerErro)),
                 montagem && botao('Renomear', () => renomear(chave, nome)),
                 montagem && botao('Exportar', () => exportar(montagem)),
                 botao('Apagar', () => apagar(chave, nome))));
@@ -530,7 +504,7 @@ async function importar(arquivos) {
     }
     mostrarSalvos();
     if (feitos.length === 1 && !falhas.length && pacote)
-        abrirSalvo(...ultimo);
+        abrirPersonagem(...ultimo);
     else
         dizer([feitos.length ? `Importei ${feitos.join(', ')}.` : '', falhas.length ? `Não importei ${falhas.join(' ')}` : '']
             .filter(Boolean).join(' '), falhas.length > 0);
@@ -547,4 +521,4 @@ addEventListener('storage', mostrarSalvos);
 mostrarLugares();
 mostrarSalvos();
 exibir(selecao);
-oferecerUltimo().catch(dizerErro);
+sessao.iniciar().catch(dizerErro);
