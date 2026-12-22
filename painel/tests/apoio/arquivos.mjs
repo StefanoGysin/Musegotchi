@@ -41,6 +41,15 @@ export function png({w, h, px}, paleta, trns = [0]) {
         bloco('IDAT', deflateSync(filtrar(px, w * bpp, h, bpp))), bloco('IEND', [])]);
 }
 
+// Separa um PNG pronto em blocos {tipo, dados}, para os testes estragarem um deles e juntarem de novo.
+export function blocosDoPng(bytes) {
+    const blocos = [];
+    for (let p = 8; p < bytes.length; p += 12 + bytes.readUInt32BE(p))
+        blocos.push({tipo: bytes.toString('latin1', p + 4, p + 8), dados: bytes.subarray(p + 8, p + 8 + bytes.readUInt32BE(p))});
+    return blocos;
+}
+export const juntarBlocos = blocos => Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ...blocos.map(b => bloco(b.tipo, b.dados))]);
+
 // arquivos é uma lista de [caminho, bytes]. JSON vai em Deflate e o resto sem compressão, como no ro-sprites.
 export function zip(arquivos) {
     const corpo = [], diretorio = [];
