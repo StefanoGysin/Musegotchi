@@ -90,6 +90,8 @@ export async function lerPng(bytes, {largura, altura, indexada}) {
         return {w: largura, h: altura, px, plte: null, trns: null};
     if (!PLTE || PLTE.length % 3)
         throw new ErroDoPacote('o PNG não tem uma paleta válida');
+    if (tRNS && tRNS.length * 3 > PLTE.length)
+        throw new ErroDoPacote('o PNG tem mais transparências que cores');
     const rgba = new Uint8Array(px.length * 4);
     for (let i = 0; i < px.length; i++) {
         const cor = px[i];
