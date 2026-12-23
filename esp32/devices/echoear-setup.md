@@ -102,8 +102,8 @@ Activate **ESP-IDF v6.0.3** and run the command for your board from `esp32/`.
 Both builds target `esp32s3` and use the 16 MB `partitions_muse.csv` layout.
 The helper loads `sdkconfig.defaults`, then `devices/sdkconfig.muse`, then
 `devices/sdkconfig.muse-ostb-echoear-2st` or
-`devices/sdkconfig.muse-esp-vocat-1-2`. Set the SDK token in your board's
-`sdkconfig` before building firmware for use with Muse. Build the profiles
+`devices/sdkconfig.muse-esp-vocat-1-2`, and the SDK token from its own file
+(`../README.md`, Build), never the board's `sdkconfig`. Build the profiles
 one at a time because they share `managed_components/` and `dependencies.lock`.
 [SDK build instructions](../README.md#2-build)
 
@@ -114,7 +114,7 @@ and use the corresponding defaults:
 profile=ostb-echoear-2st
 out="build-muse-$profile"
 idf.py -B "$out" -DIDF_TARGET=esp32s3 -DSDKCONFIG="$out/sdkconfig" \
-  -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-$profile" build
+  -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-$profile;$HOME/.config/muse-gadgets/sdkconfig.sdk_token" build
 ```
 
 ### Optional VoCat builds
@@ -195,13 +195,12 @@ hardware and its serial port before flashing. Use the board aliases in
 are connected, supply the intended port explicitly.
 
 Keep a verified 16 MB original flash backup outside Git. The first command
-enters the ROM loader and resets the device. Replace `PORT` with your port,
-and choose a backup file name that identifies your exact unit.
+enters the ROM loader and resets the device. Replace `PORT` with your port;
+the backup is named after the unit's MAC (`tools/flash_backup.py`).
 
 ```sh
-BK=~/.local/share/muse-gadgets/backups && install -d -m 700 "$BK"   # flash backups: 0600 in a 0700 directory
-(umask 077; python -m esptool --chip esp32s3 -p PORT --after no-reset read-flash 0 0x1000000 "$BK/echoear-original.bin")
-python -m esptool --chip esp32s3 -p PORT --before no-reset --after no-reset verify-flash 0 "$BK/echoear-original.bin"
+F=$(tools/flash_backup.py echoear --chip esp32s3 -p PORT --after no-reset 0 0x1000000) &&
+python -m esptool --chip esp32s3 -p PORT --before no-reset --after no-reset verify-flash 0 "$F"
 ```
 
 Keep the device in the loader between reading and verifying. Booting the app

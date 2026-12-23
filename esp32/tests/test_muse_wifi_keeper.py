@@ -71,7 +71,14 @@ enum { APP_WIFI_JOINED, APP_WIFI_NOT_NEARBY, APP_WIFI_FAILED, APP_WIFI_BUSY };
 typedef int app_wifi_join_t;
 static int s_ready, s_events;
 static uint32_t s_creds_gen;
-static bool s_keep_connected, s_inited = true;
+static bool s_inited = true;
+/* wifi_mgr's reconnect generations: a reconnect armed in this one goes ahead. */
+static atomic_uint s_link_gen = 1, s_kept_gen, s_armed_gen;
+static atomic_bool s_connect_pending;
+typedef void *SemaphoreHandle_t;
+static SemaphoreHandle_t s_reconnect_mutex;
+static int xSemaphoreTake(SemaphoreHandle_t m, int w) { (void)m; (void)w; return pdTRUE; }
+static int xSemaphoreGive(SemaphoreHandle_t m) { (void)m; return pdTRUE; }
 static atomic_bool s_sta_idle;
 static bool wifi_on, connected, timer_pending, gate_busy;
 static bool s_away, s_nap, s_chosen, s_joining, s_linked, s_editing;
@@ -101,10 +108,15 @@ static bool wifi_mgr_is_connected(void) { return connected; }
 static int xTimerStop(TimerHandle_t t, int w) {
     (void)t; (void)w; timer_pending = false; return 1;
 }
+/* No scan runs here: a reconnect that came due during one would wait (re-armed). */
+static atomic_bool s_scanning;
+static int xTimerChangePeriod(TimerHandle_t t, int p, int w) {
+    (void)t; (void)p; (void)w; timer_pending = true; return 1;
+}
 static void esp_wifi_disconnect(void) { disconnects++; connected = false; }
 static void xEventGroupClearBits(int a, int b) { (void)a; (void)b; }
 static void esp_wifi_connect(void) { connects++; }
-''' + function_source(wifi, "void wifi_mgr_disconnect(") + "\n" + function_source(
+''' + function_source(wifi, "static unsigned new_link_gen(") + "\n" + function_source(wifi, "void wifi_mgr_disconnect(") + "\n" + function_source(
             wifi, "static void reconnect_timer_cb("
         ) + r'''
 static bool app_wifi_nap(void) {
@@ -134,6 +146,8 @@ static network_proxy_config_t s_proxy_next = {2}, active_proxy;
 static struct { char ssid[33]; network_proxy_config_t proxy; bool hidden, forgotten; } s_saved[1] = {{"Office", {0}, false, false}};
 static bool wifi_known_set_proxy(const char *ssid, const network_proxy_config_t *p) { (void)ssid; (void)p; return proxy_write_ok; }
 static bool wifi_known_get_proxy(const char *ssid, network_proxy_config_t *p) { (void)ssid; *p = s_proxy_next; return proxy_read_ok; }
+static int trial_ends;   /* a person's proxy change ends a Wi-Fi trial (wifi_known.h) */
+static bool wifi_known_trial_end(void) { trial_ends++; return true; }
 static bool network_proxy_equal(const network_proxy_config_t *a, const network_proxy_config_t *b) { return a->type == b->type; }
 static void network_proxy_wipe(void *p, unsigned n) { memset(p, 0, n); }
 static void network_proxy_set_active(const network_proxy_config_t *p) { active_proxy = *p; }
@@ -160,7 +174,7 @@ static void apply_tick(void) {
     wifi_on = t->on; s_ssid[0] = t->saved ? 's' : '\0';
     connected = t->connected; timer_pending = t->timer;
     s_nap = t->nap; gate_busy = t->busy;
-    s_keep_connected = t->timer || t->connected;
+    if (t->timer || t->connected) s_kept_gen = s_armed_gen = s_link_gen;   /* armed in the current generation */
 }
 static void xTaskNotifyWait(int a, unsigned b, uint32_t *pending, int wait) {
     (void)a; (void)b; (void)wait;
@@ -238,6 +252,7 @@ int main(int argc, char **argv) {
         int64_t next = 99; save_proxy(&next);
         assert(disconnects == 1 && next == 0 && active_proxy.type == 2);
         assert(!s_proxy_pending && s_proxy_result == 0 && s_saved[0].proxy.type == 2 && s_proxy_next.type == 0);
+        assert(trial_ends == 1);   // the person's change, ended first: a revert never undoes it
         break;
     }
     case 10: { // Failed persistence/readback keeps the working connection intact.
@@ -245,6 +260,7 @@ int main(int argc, char **argv) {
         int64_t next = 99; save_proxy(&next);
         assert(disconnects == 0 && next == 99 && active_proxy.type == 0);
         assert(!s_proxy_pending && s_proxy_result == -2 && s_proxy_next.type == 0);
+        assert(trial_ends == 1);   // the person's change ended the trial before it was written
         break;
     }
     case 11: { // Editing another network never interrupts the active one.

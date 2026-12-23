@@ -20,9 +20,12 @@ from __future__ import annotations
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))   # its helpers, also when run from esp32/ as tests.<module>
+from host_sanitizers import sanitizer_flags  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -92,6 +95,7 @@ static inline char *cJSON_PrintUnformatted(cJSON *j)
     return s;
 }
 static inline void cJSON_Delete(cJSON *j) { free(j); }
+static inline void cJSON_free(void *p) { free(p); }
 #define CUSTOMER_PRODUCT_INFO_SN_LEN 16
 #define CUSTOMER_PRODUCT_INFO_TEXT_LEN 16
 static inline void customer_product_info_get_sn(char *o, size_t n) { snprintf(o, n, "SN1"); }
@@ -203,7 +207,7 @@ class FactoryTestAccess(unittest.TestCase):
             exe = str(d / "ft")
             cc = shlex.split(os.environ.get("CC", "cc"))
             subprocess.run(cc + ["-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
-                                 "-fsanitize=address,undefined", "-I", tmp, str(d / "driver.c"), "-o", exe],
+                                 *sanitizer_flags(), "-I", tmp, str(d / "driver.c"), "-o", exe],
                            check=True)
             return subprocess.run([exe], check=True, capture_output=True, text=True,
                                   env={**os.environ, "ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1"}).stdout

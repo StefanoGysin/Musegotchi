@@ -286,7 +286,9 @@ typedef struct {
      * The device session (mg_command_session, CONFIG_MUSE_GADGET_BLE_SESSION;
      * needs the token proof): the gadget's own VM session over BLE.
      * session_credentials fills the credential Link setup stored (false: no
-     * token, and the stored access_expires_at, 0 if none); session_store_tokens
+     * token, and the stored access_expires_at, 0 if none; a port whose stored
+     * credential is there but can't be read now returns false with
+     * c->unreadable set, and updates are refused busy); session_store_tokens
      * stores a refreshed pair and its access_expires_at (0: none) in one commit
      * (false: not saved). session_state: the client reported the VM session
      * (mg_session_state_t; open starts a new one with that epoch, anything
@@ -338,9 +340,10 @@ void mg_ble_setup_changed(void);
  * session stay, so a sealed clear's pending answer still goes out. */
 void mg_ble_set_up_refresh(void);
 
-/* Erases the settings kept on the device (7, 13, 14, the buzz, the queue):
- * defaults from the next boot (a factory reset; the caller restarts). */
-void mg_ble_settings_reset(void);
+/* An owner change: the last owner's HID keymap, the HID service's visibility and the device settings (7, 13, 14,
+ * the buzz, the queue) go at once, without writing them back (their records went with the rest, main/owner_data.c). */
+void mg_ble_owner_forget(void);
+
 
 /* The pairing changed hands (a setup reset, or a new setup's commit): the
  * offline clips go, so the next owner can't read the last one's, and a clip

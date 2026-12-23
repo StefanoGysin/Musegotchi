@@ -73,12 +73,12 @@ if(CONFIG_MUSE_ENABLED)
         if(CONFIG_MUSE_AVATAR_WHITE_MATTE)
             list(APPEND srcs "muse_avatar_matte.c")
         endif()
-        if(CONFIG_MUSE_PIXEL_AVATAR)
-            list(APPEND srcs "muse_pixel_art.c")
-        endif()
         if(CONFIG_MUSE_UI_THEME)
             list(APPEND srcs "muse_avatar_background.c" "muse_avatar_theme.c")
         endif()
+    endif()
+    if(CONFIG_MUSE_PIXEL_AVATAR)
+        list(APPEND srcs "muse_pixel_art.c")
     endif()
     if(CONFIG_MUSE_MOTION_GESTURES)
         list(APPEND srcs "muse_motion.c" "muse_motion_core.c" "boards/qmi8658_motion.c")
@@ -108,9 +108,9 @@ if(CONFIG_MUSE_ENABLED)
         endif()
         list(APPEND srcs "muse_lv_mem.c")
     endif()
-    if(CONFIG_MUSE_HATCH)
+    if(CONFIG_MUSE_VOICE_SESSION)
         list(APPEND srcs "muse_chat.c" "muse_account_api.c" "muse_chat_session.cpp" "muse_options_json.c")
-        list(APPEND embed "test_reply.mp3")   # muse_hatch_mp3_selftest
+        list(APPEND embed "test_reply.mp3")   # muse_chat_mp3_selftest
         if(CONFIG_MUSE_RESEND_NOTES)
             list(APPEND srcs "muse_resend.c")   # when a note that didn't send goes again
         endif()
@@ -119,6 +119,9 @@ if(CONFIG_MUSE_ENABLED)
         endif()
         if(CONFIG_MUSE_REALTIME_VOICE)
             list(APPEND srcs "muse_voice_call.cpp" "muse_voice_call_core.c")
+            if(CONFIG_MUSE_REALTIME_VOICE_CALL_REGISTER)
+                list(APPEND srcs "muse_call_register.c")   # a call registers the device on its own connection
+            endif()
             if(CONFIG_MUSE_VOICE_SOFTWARE_AEC)
                 list(APPEND srcs "muse_aec.c")
             endif()
@@ -225,6 +228,8 @@ if(CONFIG_MUSE_ENABLED)
         list(APPEND srcs "boards/board_waveshare_s3_146.c" "boards/muse_lcd_bands.c")
     elseif(CONFIG_MUSE_BOARD_LILYGO_S3_AMOLED_175)
         list(APPEND srcs "boards/board_lilygo_s3_amoled_175.c" "boards/muse_lcd_bands.c")
+    elseif(CONFIG_MUSE_BOARD_LILYGO_T_EMBED_CC1101)
+        list(APPEND srcs "boards/board_lilygo_t_embed_cc1101.c")
     elseif(CONFIG_MUSE_BOARD_ESP_MOSAICO)
         list(APPEND srcs "boards/board_esp_mosaico.c" "boards/muse_lcd_bands.c")
         if(CONFIG_MUSE_MOSAICO_CAMERA)
@@ -253,6 +258,8 @@ if(CONFIG_MUSE_ENABLED)
         endif()
     elseif(CONFIG_MUSE_BOARD_M5STACK_CARDPUTER_ADV)
         list(APPEND srcs "boards/board_m5stack_cardputer_adv.c")
+    elseif(CONFIG_MUSE_BOARD_M5STACK_CARDPUTER_V11)
+        list(APPEND srcs "boards/board_m5stack_cardputer_v11.c")
     elseif(CONFIG_MUSE_BOARD_M5STACK_ATOMS3)
         list(APPEND srcs "boards/board_m5stack_atoms3.c")
     elseif(CONFIG_MUSE_BOARD_M5STACK_STICKS3)
@@ -271,6 +278,10 @@ if(CONFIG_MUSE_ENABLED)
         list(APPEND srcs "boards/board_seeed_wio_tracker_l2.c")
     elseif(CONFIG_MUSE_BOARD_SEEED_XIAO_S3_147)
         list(APPEND srcs "boards/board_seeed_xiao_s3_147.c")
+    elseif(CONFIG_MUSE_BOARD_SEEED_XIAO_AMOLED_205 OR CONFIG_MUSE_BOARD_SEEED_XIAO_AMOLED_175 OR
+           CONFIG_MUSE_BOARD_SEEED_XIAO_AMOLED_216)
+        # One driver: the modules differ in their panel (the file's LCD_* block).
+        list(APPEND srcs "boards/board_seeed_xiao_amoled.c" "boards/muse_lcd_bands.c")
     elseif(CONFIG_MUSE_BOARD_M5STACK_CORES3 OR CONFIG_MUSE_BOARD_M5STACK_CORES3LITE)
         list(APPEND srcs "boards/board_m5stack_cores3.c")
     elseif(CONFIG_MUSE_BOARD_M5STACK_STACKCHAN)
@@ -305,6 +316,8 @@ if(CONFIG_MUSE_ENABLED)
         if(CONFIG_MUSE_P4_CSI_CAMERA)
             list(APPEND srcs "boards/p4_csi_camera.c")
         endif()
+    elseif(CONFIG_MUSE_BOARD_WAVESHARE_P4_LCD43)
+        list(APPEND srcs "boards/board_waveshare_p4_lcd43.c")
     elseif(CONFIG_MUSE_BOARD_DEOTALAND_ROROLEE)
         list(APPEND srcs "boards/board_deotaland_rorolee.c")
     elseif(CONFIG_MUSE_BOARD_VIEWE_SMARTRING_PLUS)
@@ -379,6 +392,9 @@ elseif(CONFIG_HOMEHUB_VOICE)
     list(APPEND embed "test_reply.mp3")
     if(CONFIG_MUSE_REALTIME_VOICE)
         list(APPEND srcs "muse_voice_call.cpp" "muse_voice_call_core.c")
+        if(CONFIG_MUSE_REALTIME_VOICE_CALL_REGISTER)
+            list(APPEND srcs "muse_call_register.c")
+        endif()
     endif()
 endif()
 
@@ -432,6 +448,11 @@ if(CONFIG_MUSE_UI_FREEINK)
     # FreeInk's board profile, for the panel and its pins. PUBLIC: FreeInk's
     # headers read it too, in every file that includes them.
     idf_component_get_property(freeink_lib freeink-sdk COMPONENT_LIB)
+    # FreeInk's SPI.h with the two accessors its Sticky driver needs
+    # (eink/freeink_idf_shim/SPI.h), ahead of its own copy. ESP-IDF builds only.
+    if(COMMAND idf_build_get_property)
+        target_include_directories(${freeink_lib} BEFORE PUBLIC "${COMPONENT_DIR}/eink/freeink_idf_shim")
+    endif()
     # One framebuffer, the e-ink UI's DisplayTarget's: the panel's RAM keeps
     # the previous frame for fast refreshes (as FreeInk's samples build it).
     target_compile_definitions(${freeink_lib} PUBLIC "FREEINK_DEVICE_${CONFIG_MUSE_FREEINK_DEVICE}=1"
@@ -441,6 +462,13 @@ if(CONFIG_MUSE_UI_FREEINK)
     set_source_files_properties("fonts/muse_font_cjk_16.c" PROPERTIES
         COMPILE_OPTIONS "-I${COMPONENT_DIR}/eink/lvgl_font")
 elseif(CONFIG_MUSE_ENABLED)
+    # The UI's LVGL must be the lvgl/lvgl component, the one the fixes below
+    # reach: LVGL in a component of another name stops the build
+    # (cmake/lvgl_component.cmake).
+    include("${COMPONENT_DIR}/../../cmake/lvgl_component.cmake")
+    if(NOT CMAKE_SCRIPT_MODE_FILE AND COMMAND idf_build_get_property)
+        muse_lvgl_check_component()
+    endif()
     # LVGL spins forever on a failed assert unless LV_ASSERT_HANDLER is set,
     # which its Kconfig can't do. Abort, so the panic handler prints a backtrace
     # and reboots. PUBLIC reaches LVGL and every file that includes lvgl.h.
@@ -460,6 +488,13 @@ elseif(CONFIG_MUSE_ENABLED)
     # builds these components through cmake/project.cmake
     # (docs/product-integration.md) is fixed too.
     include("${COMPONENT_DIR}/../../cmake/lvgl_transform_fix.cmake")
+    # And sizes a draw buffer in 32 bits (cmake/lvgl_draw_buf_fix.cmake).
+    include("${COMPONENT_DIR}/../../cmake/lvgl_draw_buf_fix.cmake")
+    # esp_lvgl_adapter 0.6.4's pause handshake and interrupt-mode touch read
+    # (cmake/esp_lvgl_adapter_fix.cmake). Here rather than in the application's
+    # CMakeLists.txt, so a product that builds these components through
+    # cmake/project.cmake (docs/product-integration.md) gets both fixes too.
+    include("${COMPONENT_DIR}/../../cmake/esp_lvgl_adapter_fix.cmake")
     # esp_lvgl_adapter 0.6.4's ESP32-P4 PPA bridge includes LVGL's public
     # headers from src/, which LVGL 9.6 deprecates with a #warning: keep that
     # a warning in the adapter, not an error. Here rather than in the
