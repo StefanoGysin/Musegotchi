@@ -1,0 +1,2 @@
+# O cmd do Windows só interpreta com segurança arquivos com fim de linha CRLF.
+*.cmd text eol=crlf
