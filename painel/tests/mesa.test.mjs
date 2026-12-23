@@ -1,7 +1,7 @@
 // Regras da mesa, sem página: a vez de cada escolha e o estado que anda inteiro ou não anda.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {abrirArmazens, criarTranca} from '../modulos/armazens.js';
+import {abrirArmazens, acertarContador, criarTranca} from '../modulos/armazens.js';
 import {criarMesa, podeSalvar} from '../modulos/mesa.js';
 import {criarArmario, criarMontagem} from '../modulos/personagens.js';
 import {criarRascunho} from '../modulos/rascunho.js';
@@ -252,6 +252,15 @@ test('o número da escrita é reservado antes de gravar, para nenhuma aba ficar 
     passos.length = 0;
     await armario.renomear(ana, 'Bia');
     assert.deepEqual(passos, ['reserva 1', 'grava', 'marca 1']);
+});
+
+test('uma aba fechada no meio da gravação não impede mudanças para sempre: recarregar acerta o contador', async () => {
+    const travas = {request: async (_, f) => f()}, contador = {lerEscritas: async () => 2}, {geral, armario, ana} = await comTranca({travas, contador, visto: 1});
+    await assert.rejects(armario.renomear(ana, 'Bia'), /Não consegui conferir/);
+    await acertarContador(travas, {contador, geral});
+    assert.equal((await armario.renomear(ana, 'Bia')).nome, 'Bia');
+    for (const quebrado of [[undefined, {contador, geral}], [travas, {contador: {}, geral}]])
+        await acertarContador(...quebrado);
 });
 
 test('uma abertura que perdeu a vez para uma montagem importada não diz que abriu', async () => {

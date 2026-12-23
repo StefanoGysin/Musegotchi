@@ -85,7 +85,7 @@ test('cada escrita confere e grava dentro da mesma tranca', async () => {
     const passos = [], armazem = armazemFalso(), {getItem, setItem} = armazem;
     armazem.getItem = k => { passos.push('ler'); return getItem(k); };
     armazem.setItem = (k, v) => { passos.push('gravar'); setItem(k, v); };
-    const armario = criarArmario(armazem, {trancar: async f => { passos.push('['); try { return await f(); } finally { passos.push(']'); } }});
+    const armario = criarArmario(armazem, {trancar: async f => { passos.push('['); try { return await f(true); } finally { passos.push(']'); } }});
     const ana = await armario.criar(montagem('Ana'));
     passos.length = 0;
     await armario.trocar(ana, montagem('Ana', {chapeus: []}));

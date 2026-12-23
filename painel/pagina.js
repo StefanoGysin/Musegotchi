@@ -5,7 +5,7 @@ import {LIMITES} from './modulos/limites.js';
 import {DIRECOES, GESTOS, MODOS, TIPOS, VAGAS, direcaoMaisProxima, frasesDeAviso, indiceDaAcao} from './modulos/ragnarok.js';
 import {bloqueio, indisponivel, ocupacoesPossiveis, procurar, vagaConhecida} from './modulos/roupas.js';
 import {ErroDeMontagem, criarArmario} from './modulos/personagens.js';
-import {abrirArmazens, criarTranca} from './modulos/armazens.js';
+import {abrirArmazens, acertarContador, criarTranca} from './modulos/armazens.js';
 import {criarRascunho} from './modulos/rascunho.js';
 import {desenharSozinha, montar} from './modulos/montador.js';
 import {criarMesa, podeSalvar} from './modulos/mesa.js';
@@ -232,7 +232,9 @@ function preparar(novo, antigo) {
 }
 
 const {aba, geral, bloqueado} = abrirArmazens(window);
-const armario = criarArmario(geral, {trancar: criarTranca(navigator.locks, {contador: memoria, geral})});
+const entreAbas = {contador: memoria, geral};
+// O que está só na memória desta página nenhuma outra aba muda.
+const armario = criarArmario(geral, geral.soDestaPagina ? {} : {trancar: criarTranca(navigator.locks, entreAbas)});
 const mesa = criarMesa({abrirPacote, armario, rascunho: criarRascunho({aba, geral}), tela: {
     preparar, dizer, erro: dizerErro, perguntar, salvos: () => mostrarSalvos(),
     abrindo(nome) {
@@ -474,5 +476,6 @@ if (bloqueado)
     avisar('Este navegador está bloqueando os dados deste endereço. Dá para montar, testar e exportar, mas nada fica guardado quando a página fecha, e os personagens salvos antes não aparecem.');
 el('lugares').replaceChildren(...linhasDosLugares(mesa.estado()));
 mostrarSalvos();
+acertarContador(navigator.locks, entreAbas);
 encenar(null, convite(mesa.estado()));
 sessao.iniciar().catch(dizerErro);

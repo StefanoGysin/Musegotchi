@@ -124,10 +124,11 @@ export class MudouEmOutraAba extends ErroDeMontagem {
     }
 }
 
-// armazem segue a interface do localStorage. trancar(f) roda f sem que outra aba escreva ao mesmo tempo.
+// armazem segue a interface do localStorage. trancar(f) roda f sem que outra aba escreva ao mesmo tempo
+// e passa a f se deu para conferir que esta aba vê a última escrita.
 // Um registro é {chave, nome, montagem, texto} e, quando ilegível, {montagem: null, erro}. O texto identifica a versão:
-// trocar, renomear e apagar só valem para o registro exato que receberam.
-export function criarArmario(armazem, {trancar = f => f(), novaChave = () => crypto.randomUUID()} = {}) {
+// trocar, renomear e apagar só valem para o registro exato que receberam, e só quando dá para conferir isso.
+export function criarArmario(armazem, {trancar = f => f(true), novaChave = () => crypto.randomUUID()} = {}) {
     function ler(chave) {
         const texto = armazem.getItem(PREFIXO + chave);
         if (texto === null)
@@ -162,7 +163,10 @@ export function criarArmario(armazem, {trancar = f => f(), novaChave = () => cry
         return ler(chave);
     }
 
-    const seForAMesma = (registro, fazer) => trancar(() => {
+    const seForAMesma = (registro, fazer) => trancar(conferido => {
+        if (!conferido)
+            throw new ErroDeMontagem(`Não consegui conferir se “${registro.nome}” mudou em outra aba, e não fiz nada. ` +
+                'Ele continua salvo como estava. Recarregue a página e tente de novo. Se continuar assim, salve com outro nome ou exporte.');
         const agora = ler(registro.chave);
         if (agora?.texto !== registro.texto)
             throw new MudouEmOutraAba(registro, agora);

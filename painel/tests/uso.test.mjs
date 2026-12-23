@@ -218,6 +218,9 @@ test('com o armazenamento bloqueado, a página avisa e continua funcionando', as
     a.noSalvo('Ana', 'Exportar');
     await a.sossego();
     assert.match(await a.global.exportado.text(), /"nome": "Ana"/);
+    a.noSalvo('Ana', 'Renomear');
+    await a.responder(true, 'Bia');
+    assert.deepEqual(a.salvos(), ['Bia #9001'], 'só esta página vê a memória dela');
     assert.match(a.$('#avisoDoNavegador').textContent, /bloqueando/, 'o aviso fica');
 });
 
