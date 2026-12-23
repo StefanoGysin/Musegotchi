@@ -64,7 +64,8 @@ main {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(17rem, 23rem) minmax(0, 1fr) minmax(17rem, 21rem);
+  /* O mínimo do meio é o menor chão, 300 pixels, mais as margens e a rolagem. */
+  grid-template-columns: minmax(17rem, 23rem) minmax(23rem, 1fr) minmax(17rem, 21rem);
   gap: 1px;
   background: var(--linha);
 }
