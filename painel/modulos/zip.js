@@ -114,7 +114,7 @@ export async function abrirZip(arquivo) {
             throw new ErroDoPacote(`falta o arquivo ${caminho}`);
         if (e.cifrado || (e.metodo !== 0 && e.metodo !== 8))
             throw new ErroDoPacote(`${caminho} usa uma compressão que o painel não abre`);
-        if (e.tamanho > maximo)
+        if (e.tamanho > maximo || e.comprimido > LIMITES.bytesNoZip)
             throw new ErroDoPacote(`${caminho} é grande demais para o painel`);
         if ((e.metodo === 0 && e.comprimido !== e.tamanho) ||
             e.posicao + 30 + e.nome + e.comprimido > posicao)
@@ -150,7 +150,7 @@ export async function abrirZip(arquivo) {
         return dados;
     }
 
-    // Arquivos vizinhos vêm numa leitura só. Espalhados, cada um tem a sua.
+    // Arquivos vizinhos vêm numa leitura só. Espalhados, cada um tem a sua. A soma dos bytes tem teto nos dois casos.
     async function lerVarios(caminhos, maximo) {
         const es = caminhos.map(c => entrada(c, maximo));
         if (!es.length)
@@ -158,7 +158,9 @@ export async function abrirZip(arquivo) {
         const inicio = Math.min(...es.map(e => e.posicao));
         const final = Math.max(...es.map(e => e.posicao + 30 + e.nome + e.comprimido)) + FOLGA;
         const uteis = es.reduce((s, e) => s + e.comprimido + e.nome + 30, 0);
-        if (final - inicio > 2 * uteis + 2 ** 20)
+        if (uteis > LIMITES.bytesNoZipDoLote)
+            throw new ErroDoPacote('as imagens ocupam bytes demais no pacote para o painel');
+        if (final - inicio > Math.min(2 * uteis + 2 ** 20, LIMITES.bytesNoZipDoLote))
             return Promise.all(caminhos.map(c => ler(c, maximo)));
         const bloco = await trecho(inicio, Math.min(final, arquivo.size));
         return Promise.all(es.map(e => extrair(e, bloco, inicio)));

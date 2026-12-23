@@ -1,6 +1,6 @@
 // Tetos de tamanho e de trabalho de um pacote. Existem para um arquivo desproporcional ser recusado
 // antes de ocupar memória ou travar a página. Ao lado de cada um, o maior valor do guarda-roupa real,
-// medido em 22/12/2026. Um pacote legítimo que chegue perto pede medir de novo antes de aumentar.
+// medido em 22 e 23/12/2026. Um pacote legítimo que chegue perto pede medir de novo antes de aumentar.
 
 const MIB = 2 ** 20;
 
@@ -10,6 +10,9 @@ export const LIMITES = Object.freeze({
     bytesDaFicha: 4 * MIB, // 853.686
     bytesDoPng: MIB, // 22.881
     bytesDePngDaPeca: 8 * MIB, // 503.290
+    // Bytes como estão no ZIP, que podem passar dos descomprimidos. É o que vai para a memória numa leitura.
+    bytesNoZip: 2 * MIB, // 201.958, no manifesto
+    bytesNoZipDoLote: 2 * MIB, // 168.930, em oito imagens vizinhas
     letrasDoNome: 200, // 36
     imagensDaPeca: 1000, // 132
     pixelsDaImagem: 2 ** 20, // 62.700
