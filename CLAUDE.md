@@ -53,6 +53,8 @@ Gravar, de dentro de `esp32/build-muse-waveshare-s3-175c/`, com a porta da placa
   placa: gravar de novo.
 - A versão exigida do ESP-IDF está em `esp32/AGENTS.md`, "Prerequisites".
 - Gravar na placa só com ordem minha.
+- Depois de trazer outra main da Meta, apagar `esp32/build-muse-waveshare-s3-175c` antes
+  de compilar: o `sdkconfig` antigo esconde os padrões novos dela.
 
 ## Token do SDK
 
