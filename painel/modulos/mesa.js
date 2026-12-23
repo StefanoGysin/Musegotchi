@@ -26,12 +26,20 @@ export function criarMesa({abrirPacote, armario, rascunho, tela}) {
     let esperando = false;
     // Cada ação recebe um número. ultima é a mais recente que escolhe pacote ou personagem. cena é a que está na tela.
     let numero = 0, ultima = 0, cena = 0, lance = 0;
+    // Quando a pessoa digitou o nome pela última vez, na mesma contagem.
+    let digitado = 0;
     let abrindo = 0, abertura = Promise.resolve();
 
     const nova = () => ultima = ++numero;
-    const vale = n => n === ultima;
-    // Digitar o nome ou salvar também é continuar o trabalho, sem cancelar um pacote que está abrindo.
-    const continuar = () => { numero++; };
+    const vale = n => n === ultima && n >= cena;
+    // O nome que uma escolha traz só entra se a pessoa não digitou outro depois dela.
+    const nomeVigente = (n, nome) => digitado > n ? estado.nome : nome;
+    // Uma importação espera pela escolha em curso, desde o clique e não só durante a leitura.
+    function acompanhar(n, promessa) {
+        if (vale(n))
+            abertura = promessa.catch(() => {});
+        return promessa;
+    }
 
     function avancar(mudanca) {
         const novo = {...estado, ...mudanca};
@@ -125,8 +133,9 @@ export function criarMesa({abrirPacote, armario, rascunho, tela}) {
             aviso = guardado ? `A montagem que estava na tela não voltou. ${erro.message} Ela volta quando você abrir o pacote certo, se não montar outra antes.` : erro.message;
         }
         tela.dizer(aviso);
+        volta.nome = nomeVigente(n, volta.nome);
         try {
-            propor(n, {pacote: novo, ...volta}, {anota: false});
+            propor(n, {pacote: novo, ...volta}, {anota: digitado > n && !espera});
         } catch (erro) {
             tela.erro(erro);
             return false;
@@ -142,7 +151,7 @@ export function criarMesa({abrirPacote, armario, rascunho, tela}) {
                 throw new ErroDeMontagem(registro.erro);
             const {selecao, mudadas} = resolver(registro.montagem, estado.pacote.entradas);
             tela.dizer(mudadas.length ? `Abri “${registro.nome}”, mas ${mudadas.map(id => '#' + id).join(', ')} mudou no pacote desde que você salvou. Confira o desenho.` : '');
-            return propor(n, {selecao, nome: registro.nome, aberto: registro.chave});
+            return propor(n, {selecao, nome: nomeVigente(n, registro.nome), aberto: registro.chave});
         } catch (erro) {
             tela.erro(new ErroDeMontagem(`Não abri “${registro.nome}”. ${erro.message} Ele continua salvo.`));
             return Promise.resolve(false);
@@ -160,11 +169,8 @@ export function criarMesa({abrirPacote, armario, rascunho, tela}) {
     }
 
     return {
-        estado: () => estado, nova, vale, abrirArquivo(arquivo, n) {
-            const feito = abrir(arquivo, n);
-            abertura = feito.catch(() => {});
-            return feito;
-        },
+        estado: () => estado, nova, vale, acompanhar,
+        abrirArquivo: (arquivo, n) => acompanhar(n, abrir(arquivo, n)),
         abrirSalvo(chave, n) {
             const registro = armario.ler(chave);
             tela.salvos();
@@ -189,13 +195,14 @@ export function criarMesa({abrirPacote, armario, rascunho, tela}) {
             tela.dizer('');
             return propor(nova(), {selecao: despir(estado.selecao, id)});
         },
+        // Digitar o nome ou salvar também é continuar o trabalho, sem cancelar um pacote que está abrindo.
         digitar(nome) {
-            continuar();
+            digitado = ++numero;
             estado = {...estado, nome};
             anotar();
         },
         salvar: () => comSalvos(async () => {
-            continuar();
+            numero++;
             if (!podeSalvar(estado))
                 throw new ErroDeMontagem('Só dá para salvar um personagem que está em cena.');
             const salvo = estado, montagem = criarMontagem(salvo.nome, salvo.selecao, salvo.pacote.entradas);
@@ -222,10 +229,10 @@ export function criarMesa({abrirPacote, armario, rascunho, tela}) {
             const nome = await tela.perguntar(`Novo nome para ${descrever(registro)}`, 'Renomear', registro.nome);
             if (nome === null)
                 return;
-            const novo = await armario.renomear(registro, nome);
+            const n = numero, novo = await armario.renomear(registro, nome);
             tela.dizer('');
             if (estado.aberto === chave) {
-                avancar({nome: novo.nome});
+                avancar({nome: nomeVigente(n, novo.nome)});
                 anotar();
             }
         }),

@@ -36,7 +36,7 @@ function montar({pode = true, guardada = null, abre = true, falhaAoGuardar = fal
         },
         recuperar: async () => banco
     }, {
-        estado: () => ({pacote}), nova: () => ++vez, vale: n => n === vez,
+        estado: () => ({pacote}), nova: () => ++vez, vale: n => n === vez, acompanhar: (_, promessa) => promessa,
         async abrirArquivo(arquivo, n) {
             await null;
             if (n !== vez)
@@ -150,6 +150,7 @@ test('falha ao guardar a referência aparece no aviso que fica', async () => {
     const {sessao, avisos, feitos} = montar({falhaAoGuardar: true});
     await sessao.usar(referencia({permissao: 'granted'}));
     assert.deepEqual(feitos, ['abrir roupas.zip']);
+    await new Promise(r => setImmediate(r)); // o pacote abre sem esperar o banco
     assert.match(avisos[0], /não conseguiu lembrar este pacote.*toda vez/);
 });
 

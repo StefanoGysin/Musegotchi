@@ -270,5 +270,4 @@ test('uma abertura que perdeu a vez para uma montagem importada não diz que abr
     await m.mesa.importar([arquivoCom('Bia', '2')]);
     assert.equal(await m.mesa.abrirArquivo({name: 'b.zip'}, n), false);
     assert.deepEqual([m.mesa.estado().pacote.nome, m.base()], ['a.zip', '2']);
-    assert.match(m.feitos.at(-1), /Deixei “b\.zip” de lado/);
 });

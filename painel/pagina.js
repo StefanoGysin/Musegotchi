@@ -419,7 +419,7 @@ addEventListener('dragover', evento => {
     document.body.classList.add('soltando');
 });
 addEventListener('dragleave', evento => { if (!evento.relatedTarget) document.body.classList.remove('soltando'); });
-addEventListener('drop', async evento => {
+addEventListener('drop', evento => {
     evento.preventDefault();
     document.body.classList.remove('soltando');
     const [item] = [...evento.dataTransfer.items].filter(i => i.kind === 'file');
@@ -431,9 +431,7 @@ addEventListener('drop', async evento => {
         mesa.importar([arquivo]);
         return;
     }
-    // A vez conta de quando o arquivo foi solto, não de quando o navegador entrega a referência.
-    const n = mesa.nova(), referencia = await espera?.catch(() => null);
-    sessao.abrir(arquivo, referencia?.kind === 'file' ? referencia : null, n);
+    sessao.abrir(arquivo, espera?.then(r => r?.kind === 'file' ? r : null, () => null));
 });
 
 // ---- Personagens salvos ----
