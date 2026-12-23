@@ -1,8 +1,9 @@
 # Musegotchi
 
-Fork **público** de `facebookincubator/muse-gadget-sdk`. O objetivo é criar, por cima do
-firmware da Meta, uma interface e personagens meus. O código próprio fica em `painel/`; o
-resto é da Meta. O painel é feito no PC com Windows, e o firmware, no ThinkPad.
+Fork **público** de `meta/muse-gadget-sdk`. O objetivo é criar, por cima do firmware da
+Meta, uma interface e personagens meus. O código próprio fica em `painel/`; o resto é da
+Meta. O painel e o firmware são feitos no PC com Windows; o ThinkPad (Fedora) fica pros
+testes de host da Meta.
 
 ## Git e rastreio
 
@@ -27,19 +28,39 @@ resto é da Meta. O painel é feito no PC com Windows, e o firmware, no ThinkPad
 
 ## Compilar e gravar
 
-A partir de `esp32/`:
+No PC, pelo PowerShell com o ESP-IDF ativado (atalho `IDF_v6.0.3_Powershell`, na área de
+trabalho). **Nunca pelo Git Bash**: o ESP-IDF se recusa a rodar nele. O
+`tools/muse/board.sh` da Meta também não grava no Windows.
 
-    tools/muse/board.sh build s3
-    tools/muse/board.sh flash s3
+Compilar a 1.75C, a partir de `esp32/`:
 
-- ESP-IDF em `~/esp/esp-idf-v6`; o `board.sh` o acha sozinho. A versão exigida está em
-  `esp32/AGENTS.md`, "Prerequisites".
+    $s3Args = @(
+        '-B', 'build-muse-waveshare-s3-175c',
+        '-DIDF_TARGET=esp32s3',
+        '-DSDKCONFIG=build-muse-waveshare-s3-175c/sdkconfig',
+        '-DSDKCONFIG_DEFAULTS=sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-175c'
+    )
+    idf.py @s3Args build
+
+Gravar, de dentro de `esp32/build-muse-waveshare-s3-175c/`, com a porta da placa (aqui,
+`COM3`):
+
+    python -m esptool --chip esp32s3 -p COM3 -b 460800 --before default-reset --after no-reset write-flash "@flash_args"
+    python -m esptool --chip esp32s3 -p COM3 -b 460800 --before no-reset --after watchdog-reset read-mac
+
+- O segundo comando reinicia a placa. Só rodar se o primeiro sair com 0 e mostrar
+  `Hash of data verified` nas quatro regiões. Se falhar, não reiniciar nem desligar a
+  placa: gravar de novo.
+- A versão exigida do ESP-IDF está em `esp32/AGENTS.md`, "Prerequisites".
 - Gravar na placa só com ordem minha.
 
 ## Token do SDK
 
 - Nunca em arquivo versionado, commit, log, terminal ou conversa. Não inventar valor.
-- A compilação não precisa dele: vai pra memória da placa (web flasher ou console).
+- A compilação não precisa dele: ele fica na memória da placa (web flasher ou console), e
+  gravar não o apaga.
+- Se existir `~/.config/muse-gadgets/sdkconfig.sdk_token`, os scripts `board.sh` da Meta o
+  põem em toda compilação. O comando do PowerShell acima, não.
 - `esp32/devices/sdkconfig*` **não** é ignorado pelo git. Um `.bin` compilado com token
   carrega o token.
 
@@ -61,7 +82,7 @@ A partir de `esp32/`:
 
 ## Verificações
 
-- Mudança em `esp32/`: `board.sh build s3` passa, e os testes de host
+- Mudança em `esp32/`: no PC, a compilação da 1.75C passa; no ThinkPad, os testes de host
   (`esp32/AGENTS.md`, "Tests") passam, ou falham só no que a main já falhava antes da
   mudança, com essas falhas listadas no relato.
 - Mudança de interface: também o simulador (`esp32/simulator/README.md`).
