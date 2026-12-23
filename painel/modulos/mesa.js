@@ -12,7 +12,7 @@ import {VAZIA, despir, vagaDeDesenho, vestir} from './roupas.js';
 const MAX_IMPORTACAO = 2 ** 20;
 
 // O estado é {pacote, selecao, nome, aberto, situacao, personagem}. situacao é:
-// vazia, sem peças; pendente, abrindo as peças; pronta, em cena; recusada, alguma peça não abriu.
+// vazia, sem peças; pendente, abrindo as peças; pronta, em cena; recusada, alguma peça não abriu ou nada aparece.
 export const podeSalvar = ({situacao, selecao}) => situacao === 'pronta' && Boolean(selecao.base);
 
 const pecasDa = ({base, cabeca, chapeus}) => [base, cabeca, ...chapeus.map(c => c.id)].filter(Boolean);
@@ -20,7 +20,8 @@ const lista = (ids, entradas) => ids.map(id => `#${id} · ${entradas.get(id).nom
 
 // tela traz preparar(novo, antigo), que monta o que vai mostrar e devolve uma função que só o coloca no lugar,
 // abrindo(nome ou null), salvos(), dizer(texto), erro(erro), perguntar(texto, botao, valor) e baixar(nome, texto).
-export function criarMesa({abrirPacote, armario, rascunho, tela}) {
+// aparece(personagem, pacote) diz se ele tem ao menos uma pose que o palco mostra.
+export function criarMesa({abrirPacote, armario, rascunho, aparece, tela}) {
     let estado = {pacote: null, selecao: VAZIA, nome: '', aberto: null, situacao: 'vazia', personagem: null};
     // esperando: a montagem da última vez não coube no pacote aberto e continua guardada.
     let esperando = false;
@@ -80,6 +81,9 @@ export function criarMesa({abrirPacote, armario, rascunho, tela}) {
         return reunir(pacote, selecao).then(personagem => {
             if (meu !== lance)
                 return false;
+            if (selecao.base && !aparece(personagem, pacote))
+                throw new ErroDoPacote(`Peça ${pecasDa(selecao).join(', ')}: nenhum gesto aparece no palco, e assim não dá para salvar.` +
+                    (pecasDa(selecao).length > 1 ? ' Troque ou tire uma delas.' : ' Escolha outra.'));
             avancar({situacao: 'pronta', personagem});
             return concluir();
         }).catch(erro => {

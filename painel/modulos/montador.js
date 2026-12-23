@@ -106,6 +106,38 @@ export function medirAcao(personagem, acao, unidadeMs) {
     return total;
 }
 
+// Diz se ao menos uma das poses deixa algum pixel à vista. poses é [{acao, movimentos}], como POSES de ragnarok.js,
+// e alcance é a maior distância do pé que o palco mostra. Um gesto que não dá para montar só não conta.
+export function aparece(personagem, poses, alcance, unidadeMs) {
+    const vistos = new Set();
+    let resto = LIMITES.pixelsDaAcao;
+    for (const {acao, movimentos} of poses) {
+        try {
+            medirAcao(personagem, acao, unidadeMs);
+        } catch {
+            continue;
+        }
+        for (const {movimento, partes} of planejar(personagem, acao, unidadeMs)) {
+            if (movimento >= movimentos)
+                break;
+            for (const {peca, clipes, dx, dy} of partes)
+                for (const [c, original] of visiveis(peca, clipes)) {
+                    const [w, h] = medir(original, c), x = dx + c.x - Math.floor(w / 2), y = dy + c.y - Math.floor(h / 2);
+                    if (vistos.has(c) || x >= alcance || y >= alcance || x + w <= -alcance || y + h <= -alcance)
+                        continue;
+                    vistos.add(c);
+                    // O trabalho tem teto, como o de um gesto. Quem o esgota sem mostrar nada não aparece.
+                    resto -= w * h;
+                    if (resto < 0)
+                        return false;
+                    if (desenharClipes(peca, [c]).imagem)
+                        return true;
+                }
+        }
+    }
+    return false;
+}
+
 // Um movimento de uma peça sozinha, para miniaturas.
 export function desenharSozinha(peca, clipes) {
     somar({quadros: 0, pixels: 0, lado: 0}, [{peca, clipes, dx: 0, dy: 0}], () => 0);

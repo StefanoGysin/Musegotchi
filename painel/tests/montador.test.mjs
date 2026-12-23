@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {abrirPacote} from '../modulos/pacote.js';
-import {montar} from '../modulos/montador.js';
+import {aparece, montar} from '../modulos/montador.js';
 import {arredondar, compor, transformar} from '../modulos/pixels.js';
+import {POSES} from '../modulos/ragnarok.js';
 import {intervalos} from '../modulos/relogio.js';
 import {vagaDeDesenho} from '../modulos/roupas.js';
 import {ACOES_CONFERIDAS, CASOS, assinatura, criarPacote} from './apoio/colecao.mjs';
@@ -111,4 +112,27 @@ test('relógio: as partes somam o tempo e nenhum subquadro se perde, mesmo com r
         assert.deepEqual(quadros.map(q => q.chapeus.get('alto')), Array.from({length: razao}, (_, i) => i));
         assert.ok(Math.abs(quadros.reduce((s, q) => s + q.ms, 0) - 100) < 1e-9);
     }
+});
+
+test('aparece: basta uma pose com um pixel à vista, e só conta o que o palco mostra', async () => {
+    // 9001 tem 13 gestos com imagem. mudar recebe cada clipe, a ação e o movimento.
+    const com = async mudar => {
+        const {acoes, ...resto} = structuredClone(await pacote.peca('9001'));
+        acoes.forEach((a, j) => a.movimentos.forEach((m, q) => m.clipes.forEach(c => mudar(c, j, q))));
+        return aparece({base: {...resto, acoes}, cabeca: null, chapeus: {}}, POSES, 520, 25);
+    };
+    assert.equal(POSES.length, 104);
+    assert.equal(await com(() => {}), true);
+    assert.equal(await com(c => { c.idx = -1; }), false, 'sem clipe');
+    assert.equal(await com(c => { c.rgba[3] = 0; }), false, 'transparente pela cor');
+    assert.equal(await com(c => { c.x = 5000; }), false, 'longe do pé');
+    assert.equal(await com((c, j) => { c.sx = j === 90 ? 1 : 100_000; }), true, 'gestos impossíveis não impedem o que sobra');
+    assert.equal(await com(c => { c.sx = 100_000; }), false, 'só gestos impossíveis');
+    // Imóvel 1 (56 a 63) mostra só o primeiro movimento. Andar mostra todos.
+    const longa = structuredClone(await pacote.peca('9001')), so = (acao, quantos) => {
+        const acoes = longa.acoes.map((a, j) => ({...a, movimentos: Array.from({length: quantos}, (_, q) =>
+            ({...a.movimentos[0], clipes: j === acao && q === quantos - 1 ? longa.acoes[0].movimentos[0].clipes : []}))}));
+        return aparece({base: {...longa, acoes}, cabeca: null, chapeus: {}}, POSES, 520, 25);
+    };
+    assert.deepEqual([so(56, 2), so(0, 4), so(0, 3), so(8, 9)], [false, false, true, true]);
 });

@@ -2,12 +2,12 @@
 // Nenhuma regra mora aqui. Textos do pacote e das montagens entram sempre como texto, nunca como HTML.
 import {ErroDoPacote, abrirPacote, indiceDaImagem} from './modulos/pacote.js';
 import {LIMITES} from './modulos/limites.js';
-import {DIRECOES, GESTOS, MODOS, TIPOS, VAGAS, direcaoMaisProxima, frasesDeAviso, indiceDaAcao} from './modulos/ragnarok.js';
+import {DIRECOES, GESTOS, MODOS, POSES, TIPOS, VAGAS, direcaoMaisProxima, frasesDeAviso, indiceDaAcao} from './modulos/ragnarok.js';
 import {bloqueio, indisponivel, ocupacoesPossiveis, procurar, vagaConhecida} from './modulos/roupas.js';
 import {ErroDeMontagem, criarArmario} from './modulos/personagens.js';
 import {abrirArmazens, acertarContador, criarTranca} from './modulos/armazens.js';
 import {criarRascunho} from './modulos/rascunho.js';
-import {desenharSozinha, montar} from './modulos/montador.js';
+import {aparece, desenharSozinha, montar} from './modulos/montador.js';
 import {criarMesa, podeSalvar} from './modulos/mesa.js';
 import {abrirPalco} from './modulos/palco.js';
 import * as memoria from './modulos/lembrar.js';
@@ -17,6 +17,7 @@ const el = id => document.getElementById(id);
 const numero = n => n.toLocaleString('pt-BR');
 const VELOCIDADE = 120; // pixels do palco por segundo
 const POR_VEZ = 60;
+const MAIOR_CHAO = 520; // largura em pixels do sprite. Nada mais longe do pé que isto aparece.
 
 function no(tag, props = {}, ...filhos) {
     const item = Object.assign(document.createElement(tag), props);
@@ -115,7 +116,7 @@ function informar(estado) {
 // Dois pixels da tela para cada pixel do sprite, sem deformar. A altura deixa os comandos à vista
 // quando a janela permite, e nunca corta o chão. Mudar o tamanho também apaga o que estava desenhado.
 function medidas() {
-    return [Math.max(150, Math.min(520, Math.floor(el('moldura').clientWidth / 2))),
+    return [Math.max(150, Math.min(MAIOR_CHAO, Math.floor(el('moldura').clientWidth / 2))),
         Math.max(240, Math.min(320, Math.floor((innerHeight - 400) / 2)))];
 }
 function dimensionar() {
@@ -235,7 +236,8 @@ const {aba, geral, bloqueado} = abrirArmazens(window);
 const entreAbas = {contador: memoria, geral};
 // O que está só na memória desta página nenhuma outra aba muda.
 const armario = criarArmario(geral, geral.soDestaPagina ? {} : {trancar: criarTranca(navigator.locks, entreAbas)});
-const mesa = criarMesa({abrirPacote, armario, rascunho: criarRascunho({aba, geral}), tela: {
+const mesa = criarMesa({abrirPacote, armario, rascunho: criarRascunho({aba, geral}),
+    aparece: (personagem, {unidadeMs}) => aparece(personagem, POSES, MAIOR_CHAO, unidadeMs), tela: {
     preparar, dizer, erro: dizerErro, perguntar, salvos: () => mostrarSalvos(),
     abrindo(nome) {
         if (nome)

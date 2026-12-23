@@ -21,6 +21,10 @@ export const MODOS = Object.fromEntries(GESTOS.map(g => [g.chave, g.modo]));
 
 export const indiceDaAcao = (gesto, direcao) => GESTOS.findIndex(g => g.chave === gesto) * 8 + direcao;
 
+// As ações que o palco toca e quantos movimentos de cada uma ele chega a mostrar, conforme o modo.
+export const POSES = GESTOS.flatMap(({modo}, g) => DIRECOES.map((_, d) =>
+    ({acao: g * 8 + d, movimentos: modo === 'olhar' ? 3 : modo === 'pose' ? 1 : Infinity})));
+
 export function direcaoMaisProxima(dx, dy) {
     // Y cresce para baixo.
     return (Math.round(Math.atan2(-dx, dy) * 4 / Math.PI) + 8) % 8;

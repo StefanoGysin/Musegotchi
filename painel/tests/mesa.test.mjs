@@ -20,7 +20,7 @@ function montar({tela = {}, solta = true, ...extras} = {}) {
     const portas = new Map(), feitos = [], telas = [];
     const porta = chave => new Promise((sim, nao) => solta ? sim() : portas.set(chave, {sim, nao}));
     const armario = criarArmario(armazemFalso()), aba = armazemFalso(), geral = armazemFalso();
-    const mesa = criarMesa({armario, rascunho: criarRascunho({aba, geral}),
+    const mesa = criarMesa({armario, aparece: () => true, rascunho: criarRascunho({aba, geral}),
         abrirPacote: async arquivo => { await porta(arquivo.name); return {entradas: arquivo.entradas ?? entradas, unidadeMs: 25, peca: async id => { await porta(id); return {id}; }}; },
         tela: {
             preparar: novo => () => telas.push([novo.situacao, novo.selecao.base, novo.personagem?.base?.id ?? null, podeSalvar(novo)]),
@@ -78,6 +78,14 @@ test('se a tela não consegue preparar a mudança, nada muda', async () => {
     assert.equal(await m.mesa.vestir(entradas.get('2')), false);
     assert.equal(m.mesa.estado(), antes);
     assert.match(m.feitos.at(-1), /explodiu/);
+});
+
+test('uma base que não aparece é recusada e a montagem anterior continua no rascunho', async () => {
+    const m = montar({aparece: ({base}) => base.id !== '2'});
+    await m.abrir('a.zip');
+    await m.mesa.vestir(entradas.get('1'));
+    assert.equal(await m.mesa.vestir(entradas.get('2')), false);
+    assert.deepEqual([m.telas.at(-1), m.rascunho().pecas.base.id], [['recusada', '2', null, false], '1']);
 });
 
 test('peças que terminam fora de ordem: fica a última escolha', async () => {
