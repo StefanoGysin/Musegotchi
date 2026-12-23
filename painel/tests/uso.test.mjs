@@ -233,3 +233,129 @@ test('mudar o tamanho da janela mede o palco de novo e mantém a cena', async ()
     a.medir();
     assert.equal(a.cenas.length, quantas, 'sem mudança, nada recomeça');
 });
+
+// ---- Sem como conferir a versão ----
+
+test('sem a tranca do navegador, a página recusa mudar um salvo e ainda salva com outro nome e exporta', async () => {
+    const a = await comAna(criarNavegador(), {janela: {navigator: {storage: {persist: async () => true}}}});
+    await a.pegar('9002');
+    await a.salvar('Ana', true);
+    assert.deepEqual(a.salvos(), ['Ana #9001']);
+    assert.match(a.mensagem(), /Não consegui conferir.*outro nome.*exporte/);
+    a.noSalvo('Ana', 'Apagar');
+    await a.responder(true);
+    a.noSalvo('Ana', 'Renomear');
+    await a.responder(true, 'Bia');
+    assert.deepEqual(a.salvos(), ['Ana #9001']);
+    await a.salvar('Caio');
+    a.noSalvo('Ana', 'Exportar');
+    await a.sossego();
+    assert.deepEqual(a.salvos(), ['Ana #9001', 'Caio #9001 #9002']);
+    assert.match(await a.global.exportado.text(), /"nome": "Ana"/);
+});
+
+// ---- O que chega atrasado ----
+
+// Um arquivo lembrado pelo navegador, já com leitura liberada. abrir devolve o File ou uma promessa dele.
+const lembravel = (name, abrir = () => new File([normal], name)) =>
+    ({name, queryPermission: async () => 'prompt', requestPermission: async () => 'granted', getFile: async () => abrir()});
+
+test('o pacote lembrado é o que ficou aberto, mesmo com uma importação no meio da escolha', async () => {
+    const {promessa, soltar} = adiado(), guardados = [], escolhas = [lembravel('velho.zip'), lembravel('novo.zip', () => promessa)];
+    const a = await abrirAba(criarNavegador(), {
+        memoria: {podeLembrar: () => true, guardar: async r => { guardados.push(r.name); }}, janela: {showOpenFilePicker: async () => [escolhas.shift()]}
+    });
+    const topo = () => a.$('#estadoDoPacote').textContent;
+    a.$('#abrir').click();
+    await esperar(() => topo().startsWith('velho.zip'), 'abrir o velho');
+    await a.pegar('9001');
+    await a.salvar('Ana');
+    a.noSalvo('Ana', 'Exportar');
+    await a.sossego();
+    a.$('#abrir').click();
+    await a.sossego();
+    a.entregar('#arquivoDaMontagem', new File([await a.global.exportado.text()], 'ana.json'));
+    await esperar(() => a.salvo('Ana (2)'), 'a importação');
+    await a.sossego();
+    soltar(new File([normal], 'novo.zip'));
+    await esperar(() => guardados.length === 2 || /de lado/.test(a.mensagem()), 'o fim da abertura');
+    await a.pronta();
+    assert.ok(topo().startsWith(guardados.at(-1)), `aberto: ${topo()}; lembrado: ${guardados.at(-1)}`);
+    assert.deepEqual([topo().split(' ')[0], a.nome()], ['novo.zip', 'Ana (2)'], 'a importação foi a última escolha e esperou o pacote');
+});
+
+// Ana e Nova salvas, a página recarregada e o pacote à espera de permissão.
+async function recarregada(memoria) {
+    const navegador = criarNavegador(), antes = await comAna(navegador);
+    await antes.pegar('9008');
+    await antes.salvar('Nova');
+    await antes.pegar('9001');
+    antes.digitar('rascunho');
+    const a = await abrirAba(navegador, {sessao: antes.sessao, memoria: {podeLembrar: () => true, ...memoria}});
+    await a.sossego();
+    return a;
+}
+
+test('abrir um salvo não apaga o nome digitado depois, com o banco do navegador lento', async () => {
+    const {promessa, soltar} = adiado(), a = await recarregada({recuperar: async () => lembravel('roupas.zip'), guardar: () => promessa});
+    a.noSalvo('Nova', 'Abrir');
+    await esperar(() => a.nome(), 'algo na tela');
+    await a.sossego();
+    a.digitar('Mais recente');
+    soltar();
+    await a.sossego();
+    await a.pronta();
+    assert.deepEqual([a.nome(), a.lugares()], ['Mais recente', '9008 - - - -']);
+    assert.deepEqual(a.salvos(), ['Ana #9001', 'Nova #9008']);
+    assert.equal(JSON.parse(a.sessao.getItem('musegotchi.rascunho')).nome, 'Mais recente');
+});
+
+test('o nome digitado enquanto o pacote abre fica, com ou sem um salvo a caminho', async () => {
+    for (const [clicar, base] of [[a => a.noSalvo('Nova', 'Abrir'), '9008'], [a => a.$('#reabrir').click(), '9001']]) {
+        const {promessa, soltar} = adiado(), a = await recarregada({recuperar: async () => lembravel('roupas.zip', () => promessa)});
+        clicar(a);
+        await a.sossego();
+        a.digitar('Mais recente');
+        soltar(new File([normal], 'roupas.zip'));
+        await esperar(() => a.lugares().startsWith(base), 'a montagem');
+        await a.pronta();
+        assert.equal(a.nome(), 'Mais recente');
+        assert.equal(JSON.parse(a.sessao.getItem('musegotchi.rascunho')).nome, 'Mais recente');
+    }
+});
+
+test('renomear um salvo não apaga o nome digitado enquanto a gravação espera', async () => {
+    const navegador = criarNavegador(), a = await comAna(navegador), {promessa, soltar} = adiado(), {request} = navegador.locks;
+    navegador.locks.request = (nome, f) => promessa.then(() => request(nome, f));
+    a.noSalvo('Ana', 'Renomear');
+    await a.responder(true, 'Bia');
+    a.digitar('Mais recente');
+    soltar();
+    await esperar(() => a.salvo('Bia'), 'renomear');
+    await a.sossego();
+    assert.equal(a.nome(), 'Mais recente');
+});
+
+// ---- Personagem sem imagem ----
+
+test('uma base que não aparece em nenhum gesto não pode ser salva nem vira rascunho', async () => {
+    const a = await comAna();
+    await a.abrirPacote(criarPacote({ajustarFicha: f => { if (f.id === '9008') f.acoes = []; }}), 'vazia.zip');
+    await a.pronta();
+    a.clicarPeca('9008');
+    await a.sossego();
+    await esperar(() => a.podeSalvar() || a.mensagem(), 'a peça');
+    assert.equal(a.podeSalvar(), false);
+    assert.match(a.mensagem(), /Peça 9008: nenhum gesto aparece no palco/);
+    await a.salvar('Ana', true);
+    assert.deepEqual(a.salvos(), ['Ana #9001']);
+    assert.equal(JSON.parse(a.sessao.getItem('musegotchi.rascunho')).pecas.base.id, '9001');
+});
+
+test('um gesto isolado sem imagem não impede salvar', async () => {
+    const a = await abrirAba();
+    await a.abrirPacote(criarPacote({ajustarFicha: f => { if (f.id === '9008') f.acoes.forEach((x, j) => { if (j !== 90) x.movimentos.forEach(m => { m.clipes = []; }); }); }}));
+    await a.pegar('9008');
+    await a.salvar('Só conjura');
+    assert.deepEqual(a.salvos(), ['Só conjura #9008']);
+});

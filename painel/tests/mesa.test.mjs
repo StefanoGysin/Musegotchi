@@ -219,3 +219,47 @@ test('a tranca espera este armazenamento enxergar a última escrita de outra aba
     await espera;
     assert.deepEqual([rodou, banco, visto], [true, 3, '3']);
 });
+
+// Um salvo e uma tranca a que falta alguma coisa. visto é o que esta aba enxerga do contador.
+const comTranca = async ({travas = {request: async (_, f) => f()}, contador = {}, visto = 0}) => {
+    const geral = armazemFalso(), armario = criarArmario(geral, {trancar: criarTranca(travas, {geral, contador: {
+        lerEscritas: async () => 0, gravarEscritas: async () => {}, ...contador}})});
+    geral.setItem('musegotchi.escritas', String(visto));
+    const salva = criarMontagem('Ana', {base: '1', cabeca: null, chapeus: []}, entradas), outra = {...salva, cabeca: {...salva.base, id: '3'}};
+    return {geral, armario, salva, outra, ana: await armario.criar(salva)};
+};
+
+test('sem como conferir a versão, trocar, renomear e apagar são recusados e o salvo fica intacto', async () => {
+    const falha = async () => { throw new DOMException('x', 'UnknownError'); };
+    const casos = {
+        'sem tranca': {travas: undefined}, 'tranca negada': {travas: {request: falha}}, 'sem contador': {contador: {lerEscritas: falha}},
+        'contador que não grava': {contador: {gravarEscritas: falha}}, 'prazo estourado': {contador: {lerEscritas: async () => 2}, visto: 1}
+    };
+    await Promise.all(Object.entries(casos).map(async ([caso, opcoes]) => {
+        const {geral, armario, salva, outra, ana} = await comTranca('travas' in opcoes ? {...opcoes, travas: opcoes.travas ?? null} : opcoes);
+        for (const fazer of [() => armario.trocar(ana, outra), () => armario.renomear(ana, 'Bia'), () => armario.apagar(ana)])
+            await assert.rejects(fazer(), /Não consegui conferir se “Ana” mudou em outra aba/, caso);
+        assert.equal(geral.getItem('musegotchi.personagem.' + ana.chave), ana.texto, caso);
+        assert.equal((await armario.criar({...salva, nome: 'Caio'})).nome, 'Caio', caso);
+        assert.equal((await armario.importar(salva)).nome, 'Ana (2)', caso);
+    }));
+});
+
+test('o número da escrita é reservado antes de gravar, para nenhuma aba ficar sem saber dela', async () => {
+    const passos = [], {geral, armario, ana} = await comTranca({contador: {gravarEscritas: async n => { passos.push('reserva ' + n); }}});
+    const {setItem} = geral;
+    geral.setItem = (k, v) => { passos.push(k.includes('personagem') ? 'grava' : 'marca ' + v); setItem(k, v); };
+    passos.length = 0;
+    await armario.renomear(ana, 'Bia');
+    assert.deepEqual(passos, ['reserva 1', 'grava', 'marca 1']);
+});
+
+test('uma abertura que perdeu a vez para uma montagem importada não diz que abriu', async () => {
+    const m = montar();
+    await m.abrir('a.zip');
+    const n = m.mesa.nova();
+    await m.mesa.importar([arquivoCom('Bia', '2')]);
+    assert.equal(await m.mesa.abrirArquivo({name: 'b.zip'}, n), false);
+    assert.deepEqual([m.mesa.estado().pacote.nome, m.base()], ['a.zip', '2']);
+    assert.match(m.feitos.at(-1), /Deixei “b\.zip” de lado/);
+});

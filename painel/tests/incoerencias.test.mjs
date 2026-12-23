@@ -1,6 +1,7 @@
 // Pacotes incoerentes ou desproporcionais, com todos os hashes refeitos: o que só uma conferência a mais pega.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {deflateRawSync} from 'node:zlib';
 import {ErroDoPacote, abrirPacote} from '../modulos/pacote.js';
 import {desenharClipes, montar} from '../modulos/montador.js';
 import {criarPacote, rgb} from './apoio/colecao.mjs';
@@ -124,4 +125,37 @@ test('cada teto de tamanho recusa a peça com o número dela', async () => {
     const comNome = nome => ({...mudarFicha('9001', f => { f.nome = nome; }), mudar: (_, m) => { m.pecas[0].nome = nome; }});
     assert.equal((await abrirPeca(comNome('n'.repeat(200)))).nome.length, 200);
     await recusa(abrirPacote(criarPacote(comNome('n'.repeat(201)))), /Peça 9001.*“nome”/);
+});
+
+// Blocos vazios de Deflate na frente: o conteúdo continua certo, e só o tamanho comprimido cresce.
+const inchar = (bytes, extra) => Buffer.concat([Buffer.alloc(extra - extra % 5, Buffer.from([0, 0, 0, 255, 255])), deflateRawSync(bytes)]);
+async function lendo(opcoes) {
+    const inteiro = criarPacote(opcoes), leitura = {maior: 0, total: 0};
+    return {leitura, arquivo: {size: inteiro.size, slice(a, b) {
+        leitura.maior = Math.max(leitura.maior, b - a);
+        leitura.total += b - a;
+        return inteiro.slice(a, b);
+    }}};
+}
+
+test('um arquivo pequeno que ocupa bytes demais no ZIP é recusado antes de ser lido', async () => {
+    const pouco = await lendo({comprimir: (c, b) => c === 'pecas/9001/peca.json' ? inchar(b, 100_000) : undefined});
+    assert.equal((await (await abrirPacote(pouco.arquivo)).peca('9001')).id, '9001', 'um pouco maior ainda abre');
+    for (const [caminho, texto] of [['pecas/9001/peca.json', /Peça 9001: pecas\/9001\/peca\.json é grande demais/], ['manifesto.json', /manifesto\.json é grande demais/]]) {
+        const {arquivo, leitura} = await lendo({comprimir: (c, b) => c === caminho ? inchar(b, 3 * 2 ** 20) : undefined});
+        await recusa(abrirPacote(arquivo).then(p => p.peca('9001')), texto);
+        assert.ok(leitura.maior < 200_000, `${caminho}: leu ${leitura.maior} bytes de uma vez`);
+    }
+});
+
+test('um lote de imagens que ocupa bytes demais no ZIP é recusado antes de ser lido', async () => {
+    const {arquivo, leitura} = await lendo({comprimir: (c, b) => /^pecas\/9001\/\d\.png$/.test(c) ? inchar(b, 900_000) : undefined});
+    await recusa((await abrirPacote(arquivo)).peca('9001'), /Peça 9001: .*imagens.* bytes demais/);
+    assert.ok(leitura.total < 300_000, `leu ${leitura.total} bytes`);
+});
+
+test('a transparência não pode ter mais entradas que a paleta', async () => {
+    const trns = quantas => [0, ...Array(quantas - 1).fill(255)];
+    assert.equal((await abrirPeca({pngDe: (d, paleta) => png(d, paleta, trns(256))})).id, '9001');
+    await recusa(abrirPeca({pngDe: (d, paleta) => png(d, paleta, trns(257))}), /Peça 9001: imagem 0: o PNG tem mais transparências que cores/);
 });

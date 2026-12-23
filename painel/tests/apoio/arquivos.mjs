@@ -51,12 +51,13 @@ export function blocosDoPng(bytes) {
 export const juntarBlocos = blocos => Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), ...blocos.map(b => bloco(b.tipo, b.dados))]);
 
 // arquivos é uma lista de [caminho, bytes]. JSON vai em Deflate e o resto sem compressão, como no ro-sprites.
+// Um terceiro item traz os bytes Deflate já prontos.
 export function zip(arquivos) {
     const corpo = [], diretorio = [];
     let posicao = 0;
-    for (const [caminho, dados] of arquivos) {
-        const nome = Buffer.from(caminho), deflate = caminho.endsWith('.json');
-        const cru = deflate ? deflateRawSync(dados) : dados;
+    for (const [caminho, dados, pronto] of arquivos) {
+        const nome = Buffer.from(caminho), deflate = Boolean(pronto) || caminho.endsWith('.json');
+        const cru = pronto ?? (deflate ? deflateRawSync(dados) : dados);
         const comum = Buffer.alloc(26);
         comum.writeUInt16LE(20, 0);
         comum.writeUInt16LE(deflate ? 8 : 0, 4);

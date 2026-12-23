@@ -130,8 +130,8 @@ export function criarArmazem() {
 
 // O que as abas de um mesmo navegador dividem.
 export function criarNavegador() {
-    let fila = Promise.resolve();
-    return {geral: criarArmazem(), abas: [], locks: {request: (_, f) => { const vez = fila.then(f); fila = vez.catch(() => {}); return vez; }}};
+    let fila = Promise.resolve(), escritas = 0;
+    return {geral: criarArmazem(), abas: [], contador: {lerEscritas: async () => escritas, gravarEscritas: async n => { escritas = n; }}, locks: {request: (_, f) => { const vez = fila.then(f); fila = vez.catch(() => {}); return vez; }}};
 }
 
 export const esperar = async (condicao, oque = 'a condição') => {
@@ -145,7 +145,7 @@ export const esperar = async (condicao, oque = 'a condição') => {
 };
 
 // sessao reaproveita a de uma aba fechada, para simular recarregar. trocas substitui partes de módulos.
-// memoria segue lembrar.js. janela acrescenta ou troca objetos globais do navegador.
+// memoria troca partes de lembrar.js. janela acrescenta ou troca objetos globais do navegador.
 export async function abrirAba(navegador = criarNavegador(), {sessao = criarArmazem(), trocas = {}, memoria, janela = {}} = {}) {
     const raiz = montarPagina(), janelaOuvintes = new Elemento('janela'), cenas = [];
     const doc = {body: raiz.querySelector('body'), createElement: t => new Elemento(t), querySelectorAll: s => raiz.querySelectorAll(s),
@@ -178,8 +178,8 @@ export async function abrirAba(navegador = criarNavegador(), {sessao = criarArma
         cenas.push(cena);
         return cena;
     }};
-    const padrao = {podeLembrar: () => false, guardar: async () => {}, recuperar: async () => undefined};
-    const usados = {...modulos, 'palco.js': {...modulos['palco.js'], ...palco}, 'lembrar.js': memoria ?? padrao};
+    const padrao = {podeLembrar: () => false, guardar: async () => {}, recuperar: async () => undefined, ...navegador.contador};
+    const usados = {...modulos, 'palco.js': {...modulos['palco.js'], ...palco}, 'lembrar.js': {...padrao, ...memoria}};
     for (const [nome, partes] of Object.entries(trocas))
         usados[nome] = {...usados[nome], ...partes};
     const corpo = pagina.replace(/import\s+(\{[^}]*\}|\* as \w+)\s+from\s+'\.\/modulos\/([\w.]+)';/g, (_, nomes, arquivo) =>

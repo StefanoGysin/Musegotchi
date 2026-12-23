@@ -110,7 +110,8 @@ export const CASOS = {
 
 // mudar(arquivos, manifesto) recebe um Map de caminho para bytes e o índice antes de fechar o ZIP.
 // ajustarFicha(ficha) muda a ficha antes de calcular o hash dela. pngDe(desenho, paleta) troca os bytes de cada imagem.
-export function criarPacote({mudar = () => {}, ajustarFicha = () => {}, pngDe = png} = {}) {
+// comprimir(caminho, bytes) devolve os bytes Deflate de um arquivo, ou nada para deixar o normal.
+export function criarPacote({mudar = () => {}, ajustarFicha = () => {}, pngDe = png, comprimir = () => undefined} = {}) {
     const arquivos = new Map();
     const manifesto = {formato: 'ro-sprites', versao: 1, unidade_ms: 25, selecao: 'lista', pecas: [], excluidas: []};
     for (const {id, tipo, nome, sexo, ocupacoes, indexadas, diretas = [], acoes: lista, imf = null, avisos = {}} of PECAS) {
@@ -127,7 +128,7 @@ export function criarPacote({mudar = () => {}, ajustarFicha = () => {}, pngDe = 
     }
     mudar(arquivos, manifesto);
     arquivos.set('manifesto.json', Buffer.from(JSON.stringify(manifesto)));
-    return new Blob([zip([...arquivos])]);
+    return new Blob([zip([...arquivos].map(([c, b]) => [c, b, comprimir(c, b)]))]);
 }
 
 // O conteúdo que esperados.json representa, sem depender da compressão.
