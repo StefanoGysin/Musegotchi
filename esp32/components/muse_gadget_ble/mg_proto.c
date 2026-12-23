@@ -527,11 +527,12 @@ void mg_capture_meter_level(const mg_capture_meter_t *m, uint32_t rate_hz, mg_ca
 static void command(mg_proto_t *p, const uint8_t *d, size_t n);
 static bool tp_ran_at_arrival(const mg_proto_t *p, bool send);
 
-/* Never held: a token proof and the device session's messages answer through outboxes of their own, and the
- * commands applied in line with the Data writes (mg_proto_host_command) mustn't wait while that Data goes ahead. */
-static bool cmd_never_held(const uint8_t *d, size_t n)
+/* Never held: a token proof and the device session's messages answer through outboxes of their own, the commands
+ * applied in line with the Data writes (mg_proto_host_command) mustn't wait while that Data goes ahead, and a stop_mic
+ * stops the mic when asked (it answers nothing). */
+static bool cmd_never_held(const mg_proto_t *p, const uint8_t *d, size_t n)
 {
-    return d[0] == mg_command_token_proof || d[0] == mg_command_session || mg_proto_host_command(d, n);
+    return d[0] == mg_command_token_proof || d[0] == mg_command_session || mg_proto_at_write(p, d, n);
 }
 
 /* One waiting command, as it arrived; or a refusal: d[0] its command byte, answered busy in its turn. */
@@ -540,36 +541,42 @@ struct mg_cmd {
     uint32_t seq;                /* its arrival (in_seq) */
     uint16_t len;
     bool refused;
-    bool dropped;                /* a start_mic a later stop_mic ended before it ran: nothing, no answer */
-    uint8_t place;               /* past the room: MG_CMD_REFUSAL or MG_CMD_END (else 0) */
+    bool dropped;                /* a start_mic a stop_mic ended before it ran: nothing, no answer */
+    uint8_t place;               /* past the room: MG_CMD_REFUSAL, or MG_CMD_END + its kind (else 0) */
     uint8_t d[];
 };
 enum { MG_CMD_REFUSAL = 1, MG_CMD_END = 2 };
+enum { MG_END_AUDIO, MG_END_VIDEO, MG_END_HAPTIC, MG_END_CALL };
 #define MG_CMDQ_END_MAX 3   /* the longest end kept */
 
 /* A valid command that ends what the client started (a stream, a haptic pattern, a call): refused for room, it would
  * leave that running, so it waits in a place of its own instead. Returns the bytes of it its handler reads (the rest,
  * ignored as every receiver ignores them, not kept); 0 for any other command, or one its handler would refuse (it
- * ends nothing: refused like any other, never taking an end's place). (stop_mic never waits: command_in_order.) */
-static size_t cmd_end_keep(const mg_proto_t *p, const uint8_t *d, size_t n)
+ * ends nothing: refused like any other, never taking an end's place). (stop_mic never waits: mg_proto_at_write,
+ * cmd_never_held.) */
+static size_t cmd_end_keep(const mg_proto_t *p, const uint8_t *d, size_t n, unsigned *kind)
 {
     if (n < 2) {
         return 0;
     }
     switch (d[0]) {
     case mg_command_stream_audio:   /* [.., action] */
+        *kind = MG_END_AUDIO;
         return p->cfg.play && d[1] == mg_stream_audio_stop_streaming && n >= 3 &&
                        (d[2] == mg_stream_audio_buffer_keep || d[2] == mg_stream_audio_buffer_drop)
                    ? 3
                    : 0;
     case mg_command_stream_video:
+        *kind = MG_END_VIDEO;
         return p->cfg.video && d[1] == mg_stream_video_stop_streaming ? 2 : 0;
     case mg_command_device_action:   /* [.., motor]: as mgh_parse_stop() takes it */
+        *kind = MG_END_HAPTIC;
         return haptic_offered(p) && d[1] == mg_device_action_haptic_stop && n == 3 &&
                        (d[2] == 0 || d[2] == MG_HAPTIC_MOTOR_ALL)
                    ? 3
                    : 0;
     case mg_command_live_call:
+        *kind = MG_END_CALL;
         if (!p->cfg.live_call) {
             return 0;
         }
@@ -581,6 +588,8 @@ static size_t cmd_end_keep(const mg_proto_t *p, const uint8_t *d, size_t n)
         return 0;
     }
 }
+#define MG_CMDQ_ENDS (MG_CMDQ_END_KINDS * MG_CMDQ_ENDS_EACH)
+_Static_assert(MG_END_CALL + 1 == MG_CMDQ_END_KINDS, "one count per kind of end");
 _Static_assert(MG_CMDQ_BYTES + MG_CMDQ_REFUSALS * (sizeof(mg_cmd_t) + 1) +
                        MG_CMDQ_ENDS * (sizeof(mg_cmd_t) + MG_CMDQ_END_MAX) <=
                    UINT16_MAX &&
@@ -605,7 +614,7 @@ static void cmdq_reset(mg_proto_t *p)
     q->used = 0;
     q->n = 0;
     q->refusals = 0;
-    q->ends = 0;
+    memset(q->ends, 0, sizeof(q->ends));
 }
 
 /* Runs the commands that waited, in order, while the reply outbox and the kept in-line answers are empty. */
@@ -627,10 +636,14 @@ static void cmdq_run(mg_proto_t *p)
         uint32_t was = p->in_seq;
         p->in_seq = c->seq;   /* as it arrived */
         q->refusals -= c->place == MG_CMD_REFUSAL;
-        q->ends -= c->place == MG_CMD_END;
-        if (c->refused) {
+        if (c->place >= MG_CMD_END) {
+            q->ends[c->place - MG_CMD_END]--;
+        }
+        if (c->dropped) {
+            /* nothing: a start_mic a stop_mic ended before it ran */
+        } else if (c->refused) {
             send_error(p, c->d[0], mg_error_code_busy);
-        } else if (!c->dropped) {
+        } else {
             command(p, c->d, c->len);
         }
         p->in_seq = was;
@@ -656,18 +669,11 @@ static void command_in_order(mg_proto_t *p, const uint8_t *d, size_t n, uint32_t
 {
     mg_cmdq_t *q = &p->cmdq;
     bool inl = n && mg_proto_host_command(d, n);
-    if (!n || cmd_never_held(d, n) || (!q->n && !p->ctlq.n && !p->inlq.n)) {
-        command_now(p, d, n, seq, inl);
-        return;
+    if (n && d[0] == mg_command_start_mic && seq && p->mic_stop_seq && (int32_t)(seq - p->mic_stop_seq) < 0) {
+        return;   /* a stop_mic written after it already ran: it never starts, unanswered (not even busy) */
     }
-    if (d[0] == mg_command_stop_mic) {
-        /* The mic stops when asked, never behind replies (stop_mic answers nothing): a start_mic still waiting
-         * before it never runs, and answers nothing either, as if it had started and stopped (and as a call
-         * ignores one). */
-        for (mg_cmd_t *w = q->head; w; w = w->next) {
-            w->dropped |= w->d[0] == mg_command_start_mic;
-        }
-        command_now(p, d, n, seq, false);
+    if (!n || cmd_never_held(p, d, n) || (!q->n && !p->ctlq.n && !p->inlq.n)) {
+        command_now(p, d, n, seq, inl);
         return;
     }
     size_t cost = sizeof(mg_cmd_t) + n;
@@ -677,20 +683,24 @@ static void command_in_order(mg_proto_t *p, const uint8_t *d, size_t n, uint32_t
     if (!c) {
         /* No room (never expected): an end waits in a place of its own; anything else's busy waits its turn in a
          * refusal's place, behind the commands before it. */
-        size_t keep = cmd_end_keep(p, d, n);
-        place = keep ? MG_CMD_END : MG_CMD_REFUSAL;
+        unsigned kind = 0;
+        size_t keep = cmd_end_keep(p, d, n, &kind);
+        place = keep ? (uint8_t)(MG_CMD_END + kind) : MG_CMD_REFUSAL;
         refused = !keep;
         n = keep ? keep : 1;   /* a refusal keeps its command byte */
         cost = sizeof(mg_cmd_t) + n;
-        bool free_place = keep ? q->ends < MG_CMDQ_ENDS : q->refusals < MG_CMDQ_REFUSALS;
+        bool free_place = keep ? q->ends[kind] < MG_CMDQ_ENDS_EACH : q->refusals < MG_CMDQ_REFUSALS;
         c = free_place ? malloc(cost) : NULL;
         if (!c) {
             q->refused++;
             return;   /* no place left either: dropped, counted */
         }
         q->refused += refused;
-        q->ends += keep != 0;
-        q->refusals += !keep;
+        if (keep) {
+            q->ends[kind]++;
+        } else {
+            q->refusals++;
+        }
     }
     c->next = NULL;
     c->seq = seq;
@@ -1639,6 +1649,7 @@ static void reset_connection(mg_proto_t *p)
     p->in_seq = p->seq_hi = p->rx_seq = 0;
     p->inl = false;
     p->stops_owed = 0;
+    p->mic_stop_seq = 0;
     proof_reset(p);
     mg_token_proof_wipe(&p->proof_out, sizeof(p->proof_out));
     ctlq_reset(&p->ctlq);           /* replies for the last connection go with it */
@@ -2110,6 +2121,54 @@ static uint16_t setting_get(const mg_proto_t *p, uint8_t param)
     }
 }
 
+/* The open capture's output still queued goes unsent (ops.ptt_off asked): a held turn whole, the bench guard's held
+ * turn whole, else every byte of the open capture's audio not yet sent. That audio starts after the last queued end:
+ * an earlier capture's stop_mic is queued after all of its audio, so what comes before it stays, whole. The open
+ * capture's own controls queued past that point (its button_down, change_data_type, a button_up the stack refused)
+ * move to it, in order, so they still go and nothing waits on audio that is gone. */
+static void capture_cut(mg_proto_t *p)
+{
+    mg_capq_t *q = &p->capq;
+    if (q->held_turn) {
+        /* what waits in front of the held turn keeps the staleness bound it had (the earliest end's) */
+        bool armed = q->stale_armed;
+        uint32_t at = q->stale_at;
+        (void)mg_proto_held_turn_take(p, NULL, 0);
+        if (armed && mg_proto_capture_pending(p)) {
+            q->stale_armed = true;
+            q->stale_at = at;
+        }
+        return;
+    }
+    if (q->gate) {
+        (void)mg_proto_turn_drop(p, false);
+        return;
+    }
+    if (!p->live) {
+        return;
+    }
+    uint32_t from = q->rseq;
+    for (uint8_t i = 0; i < q->nctl; i++) {
+        if (q->ctl[i].end && (int32_t)(q->ctl[i].at - from) > 0) {
+            from = q->ctl[i].at;
+        }
+    }
+    for (uint8_t i = 0; i < q->nctl; i++) {
+        if ((int32_t)(q->ctl[i].at - from) > 0) {
+            q->ctl[i].at = from;
+        }
+    }
+    q->wseq = from;
+}
+
+/* Push-to-talk went off: told where it changes (ops.ptt_off, optional). */
+static void ptt_went_off(mg_proto_t *p)
+{
+    if (p->ops.ptt_off && p->ops.ptt_off(p->ops.ctx)) {
+        capture_cut(p);
+    }
+}
+
 /* Applies one setting; false if the value is out of range. *persist: it's a stored one. */
 static bool setting_set(mg_proto_t *p, uint8_t param, uint16_t v, bool *persist)
 {
@@ -2117,7 +2176,16 @@ static bool setting_set(mg_proto_t *p, uint8_t param, uint16_t v, bool *persist)
     case mg_setting_parameter_push_to_talk_enabled:
         if (v > 1) return false;
         if (p->ptt_held) {
+            bool asked = p->ptt_asked;
             p->ptt_asked = v;   /* on once the new proof is valid */
+            if (asked && !v) {
+                ptt_went_off(p);   /* asked on, then off, before it: told as any switch to off */
+            }
+            return true;
+        }
+        if (p->ptt_enabled && !v) {
+            p->ptt_enabled = false;
+            ptt_went_off(p);
             return true;
         }
         p->ptt_enabled = v;
@@ -2590,6 +2658,7 @@ static void stream_abort(mg_proto_t *p, bool notify)
     }
     rx_audio_ended(p, true);   /* the device's own end */
     mg_play_stop(pl, false);
+    p->audio_paused = false;   /* nothing waits for the device's sound now */
     if (notify) {
         send_stops(p, mg_stream_audio_buffer_drop);
     }
@@ -2680,10 +2749,11 @@ static void cmd_start_streaming(mg_proto_t *p, const uint8_t *a, size_t n)
         return;
     }
     bool call = p->call.state == mg_live_call_state_connecting || p->call.state == mg_live_call_state_live;
-    if (p->audio_claimed && !call) {
+    if (p->audio_claimed && !call && !p->audio_yields) {
         /* The device's own sound has the audio path. A push-to-talk turn
          * doesn't refuse: the stream waits under credits (p->turn); in a
-         * Live call neither does the device's sound (mg_proto_play_held). */
+         * Live call neither does the device's sound (mg_proto_play_held),
+         * nor one that gives way to a reply: that one stops for it. */
         send_error(p, mg_command_stream_audio, mg_error_code_busy);
         return;
     }
@@ -2708,7 +2778,7 @@ static void cmd_start_streaming(mg_proto_t *p, const uint8_t *a, size_t n)
     /* The stream's counters start at 0: nothing it allowed is in flight yet (the measure itself stays). */
     p->flight_edge = 0;
     p->flight_head = p->flight_n = 0;
-    p->audio_paused = p->audio_claimed && call;   /* the device's sound playing: it waits for it */
+    p->audio_paused = p->audio_claimed && (call || p->audio_yields);   /* it waits for the device's sound */
     /* A second stream: Data stays with the first until change_data_type. After a device end that
      * left Data held, a start with video on keeps it held (the writes in flight are the ended
      * stream's, never the video's); alone, the new stream takes it. */
@@ -2775,6 +2845,9 @@ static void cmd_stream_audio(mg_proto_t *p, const uint8_t *a, size_t n)
         bool owing = pl->state == MG_PLAY_DRAINING || pl->state == MG_PLAY_DONE;
         p->stops_owed = !owing ? 1 : p->stops_owed < UINT8_MAX ? (uint8_t)(p->stops_owed + 1) : UINT8_MAX;
         mg_play_stop(pl, action == mg_stream_audio_buffer_keep);
+        if (pl->state != MG_PLAY_DRAINING) {
+            p->audio_paused = false;   /* ended with nothing left to play: nothing waits for the device's sound */
+        }
         if (pl->state == MG_PLAY_IDLE) {
             rx_audio_ended(p, false);
             send_stops(p, mg_stream_audio_buffer_drop);
@@ -3555,6 +3628,7 @@ bool mg_proto_barge_held(const mg_proto_t *p)
 void mg_proto_claim_audio(mg_proto_t *p, bool claim)
 {
     p->audio_claimed = claim;
+    p->audio_yields = false;
     if (!claim) {
         if (p->audio_paused) {
             p->audio_paused = false;
@@ -3570,6 +3644,27 @@ void mg_proto_claim_audio(mg_proto_t *p, bool claim)
         return;
     }
     stream_abort(p, p->connected && mg_proto_ready(p));
+}
+
+bool mg_proto_claim_audio_idle(mg_proto_t *p)
+{
+    /* Not while the playback task still writes a stopped stream's last chunk and tail: one writer at a time. */
+    if (p->cfg.play && (mg_play_active(p->cfg.play) || p->cfg.play->writing)) {
+        return false;
+    }
+    mg_proto_claim_audio(p, true);
+    p->audio_yields = true;
+    return true;
+}
+
+bool mg_proto_sound_yield_owed(const mg_proto_t *p)
+{
+    return p->audio_claimed && p->audio_yields && p->audio_paused;
+}
+
+bool mg_proto_speaker_claimed(const mg_proto_t *p)
+{
+    return p->audio_claimed || p->turn;
 }
 
 bool mg_proto_play_held(const mg_proto_t *p)
@@ -3629,6 +3724,7 @@ void mg_proto_stream_finished(mg_proto_t *p)
     bool keep = pl->done_keep;
     rx_audio_ended(p, !keep);   /* keep: the client's stop played out; else the device ended it (starved, no memory) */
     pl->state = MG_PLAY_IDLE;
+    p->audio_paused = false;   /* done means nothing waits, however it got here (an OTA stop included) */
     mg_play_release(pl);
     if (p->connected) {
         send_stops(p, keep ? mg_stream_audio_buffer_keep : mg_stream_audio_buffer_drop);
@@ -3866,21 +3962,23 @@ void mg_proto_set_output_bench_conn(mg_proto_t *p, bool on)
 static void proof_challenge(mg_proto_t *p, const uint8_t *a, size_t n)
 {
     proof_reset(p);   /* a new challenge restarts the exchange (an untaken match's nonces go too) */
-    if (p->cfg.output_proof && !mg_proto_output_bench(p) && !p->live && mg_proto_capture_pending(p)) {
-        stale_arm(p);   /* a capture that ended before this re-proof, still going out: held from here */
-    }
-    mg_token_proof_wipe(&p->proof_out, sizeof(p->proof_out));   /* ...and an answer still waiting */
     /* The client is proving itself again (an iOS
      * relaunch that kept the link up): its push-to-talk enable goes, so a
      * press can't open the mic before the new proof. Presses are gesture-only
      * until the proof is valid and push-to-talk enabled again (the capture
-     * codec choice stays). Keyed on the challenge, not request_status. */
+     * codec choice stays). Keyed on the challenge, not request_status.
+     * Before the staleness bound below, so it bounds what a board's cut leaves. */
     p->ptt_held = true;
     p->ptt_asked = false;
     if (p->ptt_enabled) {
         p->ptt_enabled = false;
         p->ptt_cleared_note = true;
+        ptt_went_off(p);
     }
+    if (p->cfg.output_proof && !mg_proto_output_bench(p) && !p->live && mg_proto_capture_pending(p)) {
+        stale_arm(p);   /* a capture that ended before this re-proof, still going out: held from here */
+    }
+    mg_token_proof_wipe(&p->proof_out, sizeof(p->proof_out));   /* ...and an answer still waiting */
     if (session_supported(p) && mg_session_sealed(&p->session)) {
         /* A re-proof replaces the seal keys: the sealed session it ends
          * takes a new sealed hello. */
@@ -5077,9 +5175,18 @@ static void command(mg_proto_t *p, const uint8_t *d, size_t n)
         }
         break;
     case mg_command_start_mic:
+        if (p->in_seq && p->mic_stop_seq && (int32_t)(p->in_seq - p->mic_stop_seq) < 0) {
+            break;   /* a stop_mic that arrived after it already ran: never started, no answer (as a call ignores one) */
+        }
         cmd_start_mic(p, a, an);
         break;
     case mg_command_stop_mic:
+        if (p->in_seq && (!p->mic_stop_seq || (int32_t)(p->in_seq - p->mic_stop_seq) > 0)) {
+            p->mic_stop_seq = p->in_seq;   /* and one still with the worker never starts (by its arrival) */
+        }
+        for (mg_cmd_t *w = p->cmdq.head; w; w = w->next) {
+            w->dropped |= w->d[0] == mg_command_start_mic;   /* every one waiting arrived before it, refused or not */
+        }
         /* A stop for a capture this client's start_mic began is always taken, in a call too. */
         if (!p->call.mic_taken && (p->call.mic_ignored || call_mic_ignored(p))) {
             p->call.mic_ignored = false;   /* the start_mic it ends was ignored */
@@ -5166,6 +5273,11 @@ static void command(mg_proto_t *p, const uint8_t *d, size_t n)
         send_error(p, cmd, mg_error_code_unsupported);
         break;
     }
+}
+
+bool mg_proto_at_write(const mg_proto_t *p, const uint8_t *d, size_t n)
+{
+    return mg_proto_host_command(d, n) || (n && d[0] == mg_command_stop_mic && !p->cfg.recovery_mode);
 }
 
 bool mg_proto_host_command(const uint8_t *d, size_t n)

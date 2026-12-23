@@ -12,7 +12,7 @@ Desenvolvo na Waveshare ESP32-S3-Touch-AMOLED-1.75C.
 ## Origem
 
 Este é um fork do
-[facebookincubator/muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk).
+[meta/muse-gadget-sdk](https://github.com/meta/muse-gadget-sdk).
 O README original continua na raiz do repositório: [`README.md`](../README.md).
 
 O Musegotchi não é um projeto da Meta, nem é endossado por ela.

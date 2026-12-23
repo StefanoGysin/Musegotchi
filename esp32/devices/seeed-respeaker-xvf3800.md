@@ -64,12 +64,8 @@ References: [vendor source and firmware](https://github.com/respeaker/reSpeaker_
 
 Use ESP-IDF v6.0.3. From `esp32/`:
 
-```sh
-tools/board.sh seeed-respeaker-xvf3800 build
-```
-
-Set your [SDK token](https://gadgets.muse.ai/settings/sdk-tokens) under ESP32
-Device SDK, then rebuild and flash:
+With your [SDK token](https://gadgets.muse.ai/settings/sdk-tokens) in its own
+file (`../README.md`, Build), build and flash:
 
 ```sh
 tools/board.sh seeed-respeaker-xvf3800 build
@@ -86,7 +82,8 @@ firmware.
 
 ## Pairing and controls
 
-In Muse, enable Settings > Devices > Developer mode and add
+In Muse, turn on **Allow community devices** (Settings > Devices > Developer mode)
+and add
 `MuseGadget-xvf3800-XXXXXX`. Press XIAO BOOT when prompted and finish Wi-Fi
 setup. With the XIAO silver label facing you and USB-C at the top, BOOT is the
 small button marked **B** to the right of USB-C. **R** resets the ESP32.
@@ -111,6 +108,35 @@ small button marked **B** to the right of USB-C. **R** resets the ESP32.
 - Calls remain half duplex because this profile does not claim a verified AEC
   playback-reference route.
 
+## Wake word (hands-free)
+
+Say **"Hey Muse"** and then your question, with no button press. This
+profile compiles in the SDK's wake word (`components/muse_wakeword`, the
+same model and runner as the full UI), but listening is **off until you turn
+it on over USB**: tick **Wake word** in the web flasher's **Device
+settings**, or send `wake.on` on the serial console (`wake.off` turns it
+off, `wake` reports it). It's the same saved setting as on the full UI,
+kept across restarts. Muse can turn listening off (`wakeword.disable`) but
+never on, and unpairing turns it off. The ring shows a change for a moment
+(all blue for on, a single blue LED at the top for off), and stays a faint
+blue while it listens.
+
+While listening is on, the device listens only once it is paired and
+unmuted, the same guard as the button. After "Hey Muse" it waits up to
+2.5 s for you to start talking; if you don't, nothing is sent. Once you
+talk, the note starts with up to 1 s of the audio before your speech (so
+it usually includes the wake word), and ends about 0.7 s after you stop
+talking, or at the 15 s cap. The timings are under Muse wake word in
+menuconfig (`CONFIG_MUSE_WAKEWORD_START_TIMEOUT_MS`,
+`CONFIG_MUSE_WAKEWORD_END_SILENCE_MS`). The button still works while
+listening.
+
+To test: flash, pair, turn the wake word on in Device settings, and say
+"Hey Muse, what time is it?". The serial log shows `link.wake_word: wake
+word heard` and then the usual `link.voice: recorded ...` line, and the
+reply appears in the Muse app. The boot log's `link.wake_word: wake word
+ready` line says whether listening is on.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -118,7 +144,7 @@ small button marked **B** to the right of USB-C. **R** resets the ESP32.
 | No serial port | A USB **data** cable; hold BOOT, tap RESET, release BOOT; drivers |
 | No sound | JST speaker seated; amp X0D31 low; volume; log `XVF3800 firmware 1.0.9` |
 | Ring stays dark | I2C wiring on GPIO5/6; log `LED status ready: XVF3800 12-LED ring` |
-| No pairing | Developer mode; 2.4 GHz Wi-Fi; valid SDK token; press BOOT |
+| No pairing | **Allow community devices** on in Muse; 2.4 GHz Wi-Fi; valid SDK token; press BOOT |
 | Button not detected | The overlay uses XIAO BOOT on GPIO0, active low. For an active-high button module set `CONFIG_HOMEHUB_BUTTON_ACTIVE_HIGH`, and `CONFIG_HOMEHUB_BUTTON_POWER_GPIO` if a GPIO powers it |
 | Mic silent | Try the other I2S slot (`s_raw[2 * i + 1]`) in `voice_board_xvf3800.c` |
 
@@ -142,3 +168,13 @@ tap-to-call with tap-to-hang-up were checked. Mute during capture, the volume
 range and a long-idle reconnect were not re-checked for this change. Clean
 builds do not establish audible channel content, timing or echo cancellation,
 which remains unverified.
+
+The "Hey Muse" wake word was checked on one unit in a case that leaves only
+Mute reachable: pairing with the wake word compiled in, a "Hey Muse" turn
+ending on silence and answered, and a wake with no speech after it sending
+nothing. The SDK's speech level (`CONFIG_HOMEHUB_WAKE_SPEECH_RMS`, 512)
+worked here; the FutureProofHomes Satellite1's quieter processed mic needed
+64. If wakes are ignored with "wake ignored (no speech followed)" in the
+log, lower it. Turning it on over USB (`wake.on`, Device settings) and the
+faint blue listening ring were built and host-tested, not tried on this
+board.
