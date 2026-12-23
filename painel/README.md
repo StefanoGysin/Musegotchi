@@ -24,7 +24,9 @@ computador, use **Exportar**. O arquivo leva só a lista de peças: quem importa
 pacote com elas.
 
 Só dá pra salvar um personagem que está inteiro no palco. Se outra aba mudar um salvo enquanto
-você decide se troca, renomeia ou apaga, o painel não faz nada e mostra como ele está agora.
+você decide se troca, renomeia ou apaga, o painel não faz nada e mostra como ele está agora. Se o
+navegador não deixar conferir isso, ele recusa a mudança e o salvo fica como está. Ainda dá pra
+salvar com outro nome ou exportar.
 
 ## Formato do pacote
 
