@@ -80,6 +80,9 @@ extern uint16_t muse_pixel_cell_rgb565(int x, int y) __attribute__((weak));
 #endif
 #include "muse_passcode.h"
 #include "muse_passcode_ui.h"
+#if CONFIG_PERSONAGEM
+#include "personagem.h"
+#endif
 #if CONFIG_MUSE_AVATAR_SYNC
 #include "muse_avatar.h"
 #if CONFIG_MUSE_UI_THEME
@@ -4987,7 +4990,11 @@ static void frame_tick_body(void)
         ((mode == MUSE_MODE_LISTENING) != (muse_voice_call_view() == MUSE_VOICE_VIEW_LISTENING))) level = 0;
     s_level += (level - s_level) * (level > s_level ? 0.6f : 0.2f);
 
+#if CONFIG_PERSONAGEM
+    if (face_bg_up() || personagem_no_lugar_do_rosto()) {
+#else
     if (face_bg_up()) {
+#endif
         /* The avatar face: no Pixel Muse to draw, so the turn shows
          * on the turn dot (s_avatar_up stays false). */
         update_status(mode, now);
@@ -5291,6 +5298,9 @@ esp_err_t muse_ui_start(void)
             lv_indev_add_event_cb(mirror_pointer, on_swipe_click, MIRROR_TAPS[i], NULL);
         }
     }
+#endif
+#if CONFIG_PERSONAGEM
+    personagem_iniciar(disp, s_canvas, s_caption_lbl, s_reply_lbl);
 #endif
     s_ready = true;
     muse_board->display_unlock();

@@ -79,6 +79,32 @@ dentro do ambiente do ESP-IDF:
 
 Para retirar, apague os blocos que ele ocupa: `erase-region <endereço> <blocos × 0x10000>`.
 
+## Na tela
+
+O personagem entra no lugar do rosto do Muse, que deixa de ser calculado. Os textos, os ícones, o volume e os deslizes são
+os da Meta. Com o rosto do Muse escolhido, ou sem personagem que sirva, a tela fica como ela a fez.
+
+- **Momentos.** O que o Muse está fazendo decide o gesto. Com ele parado, valem o toque e, depois do tempo do arquivo sem
+  conversa nem toque, o descanso.
+- **Toque.** Um toque responde na hora, e outro em até 0,4 s troca pelo gesto de toque duplo. Segurar abre a lista, que
+  fecha sozinha se a conversa começar, se a página mudar ou depois de 20 s sem toque.
+- **Memória.** Só o escolhido fica na PSRAM, e o anterior é solto antes. Ele só carrega se depois sobrar 1,2 MB, porque a
+  conversa precisa disso. No boot, antes do Wi-Fi, a conta reserva mais 700 KB.
+- **Tempo.** Uma tarefa de prioridade baixa monta os quadros adiantados, e só o que mudou é redesenhado, na hora do quadro.
+  Se faltar processador, o personagem pula quadros. Fora da vista ou com a tela apagada, ele para.
+
+O componente liga por padrão só na 1.75C (`CONFIG_PERSONAGEM`). Nos arquivos da Meta, ele entra em três pontos de
+`muse_ui.c` e numa linha do `CMakeLists.txt` do `muse`. O desenho supõe uma tela RGB565 com os bytes trocados, com toque:
+levar para outra placa pede mudar `personagem.c`. O formato e a guarda não dependem da tela.
+
+| Arquivo | O que faz |
+|---|---|
+| `personagem_formato.c` | confere e monta, em C puro |
+| `personagem_guarda.c` | acha e lê os arquivos na flash e lembra a escolha |
+| `personagem.c` | carrega, decide o gesto, põe na tela e atende o toque |
+| `personagem_lista.c` | a lista para trocar |
+| `personagem_medida.c` | quadros no tempo, processador e memória no log, só com `CONFIG_MUSE_PERF` |
+
 ## Como testar
 
 O leitor tem teste de host, `esp32/tests/test_personagem_formato.py`, que abre a amostra de
