@@ -92,17 +92,21 @@ void lista_abrir(lv_obj_t *pagina, int atual, void (*ao_escolher)(int item))
     lv_obj_set_style_text_font(titulo, &s_fonte, 0);
     lv_obj_set_style_text_color(titulo, lv_color_hex(COR_TITULO), 0);
     lv_label_set_text_static(titulo, "Personagens");
-    lv_obj_align(titulo, LV_ALIGN_TOP_MID, 0, 44);
+    lv_obj_align(titulo, LV_ALIGN_TOP_MID, 0, 42);
 
-    // As medidas cabem no círculo de 466 pixels da 1.75C.
+    // As medidas cabem no círculo de 466 pixels da 1.75C, acima das bolinhas que mostram a página.
     lv_obj_t *rolo = lv_obj_create(s_lista);
     lv_obj_remove_style_all(rolo);
-    lv_obj_set_size(rolo, 320, 292);
-    lv_obj_align(rolo, LV_ALIGN_TOP_MID, 0, 84);
+    lv_obj_set_size(rolo, 348, 278);
+    lv_obj_set_style_pad_hor(rolo, 14, 0);
+    lv_obj_align(rolo, LV_ALIGN_TOP_MID, 0, 80);
     lv_obj_set_flex_flow(rolo, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(rolo, 10, 0);
     lv_obj_set_scroll_dir(rolo, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(rolo, LV_SCROLLBAR_MODE_AUTO);
+    lv_obj_set_style_width(rolo, 5, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(rolo, 3, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(rolo, LV_OPA_COVER, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(rolo, lv_color_hex(COR_APERTADA), LV_PART_SCROLLBAR);
 
     lv_obj_t *marcada = NULL;
     for (int i = 0; i < guarda_quantos(); i++) {
@@ -113,11 +117,13 @@ void lista_abrir(lv_obj_t *pagina, int atual, void (*ao_escolher)(int item))
     }
     lv_obj_t *rosto = botao(rolo, "Rosto do Muse", GUARDA_ROSTO, atual == GUARDA_ROSTO);
     lv_obj_update_layout(s_lista);
+    // A barra fica sempre à vista quando há mais linhas do que cabem.
+    lv_obj_set_scrollbar_mode(rolo, lv_obj_get_scroll_bottom(rolo) > 0 ? LV_SCROLLBAR_MODE_ON : LV_SCROLLBAR_MODE_OFF);
     lv_obj_scroll_to_view(marcada ? marcada : rosto, LV_ANIM_OFF);
 
     lv_obj_t *voltar = botao(s_lista, "Voltar", VOLTAR, false);
-    lv_obj_set_size(voltar, 130, 50);
-    lv_obj_align(voltar, LV_ALIGN_TOP_MID, 0, 388);
+    lv_obj_set_size(voltar, 130, 48);
+    lv_obj_align(voltar, LV_ALIGN_TOP_MID, 0, 374);
     lv_obj_t *texto = lv_obj_get_child(voltar, 0);
     lv_obj_set_style_text_align(texto, LV_TEXT_ALIGN_CENTER, 0);
 }
