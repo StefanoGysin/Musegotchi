@@ -1,0 +1,60 @@
+# Personagem
+
+Mostra um personagem animado no lugar do rosto do Muse, na tela inicial da 1.75C. Os personagens ficam na flash da
+placa. Quem os monta e gera os arquivos é o painel (`painel/`).
+
+## O arquivo do personagem (`.mgp`)
+
+Versão 1. Os números são little-endian. O leitor é `personagem_formato.c`, em C puro. Quem escreve é
+`painel/modulos/placa.js`. O arquivo é um cabeçalho de 256 bytes seguido do corpo.
+
+Cabeçalho:
+
+| Posição | Tipo | O que é |
+|---|---|---|
+| 0 | 4 letras | `MGPC` |
+| 4 | u16 | versão, 1 |
+| 6 | u16 | tamanho do cabeçalho, 256 |
+| 8 | u32 | tamanho do arquivo inteiro |
+| 12 | u32 | CRC-32 do corpo |
+| 16 | 48 bytes | nome em UTF-8, terminado em zero |
+| 64 | 4 × i16 | caixa de todos os quadros: esquerda, topo, direita e base, relativas ao pé. O fim fica de fora |
+| 72 | u8 | ampliação, de 1 a 4 |
+| 74 | u16 | segundos sem conversa nem toque até o descanso. 0 é nunca |
+| 76 | 4 × u16 | quantas paletas, imagens, gestos e momentos |
+| 84 | 4 × u32 | quantas cores, quadros, partes e bytes de pixels |
+| 252 | u32 | CRC-32 dos bytes 0 a 251 |
+
+O resto do cabeçalho é zero. O pé é o ponto de apoio do personagem, a origem (0, 0) de todas as posições.
+
+As tabelas do corpo vêm nesta ordem, uma colada na outra. O lugar de cada uma sai das contagens.
+
+| Tabela | Bytes por linha | Campos |
+|---|---|---|
+| Paletas | 8 | u32 primeira cor, u16 quantas (até 256), u16 1 se alguma não é opaca |
+| Cores | 4 | u16 RGB565, u16 alfa de 1 a 255 |
+| Imagens | 16 | u32 início nos pixels, u32 bytes, u16 largura, u16 altura, u16 paleta, u16 zero |
+| Quadros | 12 | u32 duração em µs, u32 primeira parte, u16 quantas partes (até 64), u16 zero |
+| Partes | 8 | u16 imagem, u16 1 se espelhada, i16 x, i16 y do canto superior esquerdo |
+| Gestos | 28 | 16 bytes de nome, u8 direção, u8 modo, u16 quantos quadros, u32 primeiro quadro, u16 ciclo, u16 zero |
+| Momentos | 4 | u16 gesto (0xFFFF é nenhum), u8 modo (0xFF é o do gesto), u8 zero |
+| Pixels | | as imagens, uma atrás da outra |
+
+- **Pixels.** Cada linha da imagem começa com u8 de quantos trechos ela tem. Cada trecho é u8 de quantos pixels pular,
+  u8 de quantos vêm e o índice de cada um na paleta. O transparente não é guardado. Uma imagem tem até 510 pixels de lado.
+- **Partes.** Entram na ordem, da de trás para a da frente. Cor, escala e giro já vêm aplicados.
+- **Direção.** De 0 a 7 no sentido horário. 0 é de frente.
+- **Modo.** 0 repete os primeiros `ciclo` quadros, 1 toca uma vez e volta ao gesto de parado, 2 toca uma vez e fica no
+  último quadro.
+- **Momentos.** Dizem que gesto a placa mostra em cada situação, nesta ordem: parado, descanso, ouvindo, pensando,
+  respondendo, erro, desligando, toque e toque duplo. O de parado é obrigatório e vale para os que faltarem. Trocar o
+  gesto de um momento é trocar um dado do arquivo, sem compilar o firmware.
+
+O leitor confere o arquivo inteiro antes de usar: versão, tamanhos, os dois CRCs, cada índice e cada trecho de pixels.
+O que não serve é recusado com o motivo.
+
+## Como testar
+
+O leitor tem teste de host, `esp32/tests/test_personagem_formato.py`, que abre a amostra de
+`esp32/tests/vectors/personagem/`. A amostra é de um personagem inventado, gerada pelo painel com
+`node painel/tests/apoio/amostra.mjs esp32/tests/vectors/personagem`, na raiz do repositório.
