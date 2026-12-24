@@ -2,8 +2,8 @@
 
 Fork **público** de `meta/muse-gadget-sdk`. O objetivo é criar, por cima do firmware da
 Meta, uma interface e personagens meus. O código próprio fica em `painel/` e em
-`esp32/components/personagem/`; o resto é da Meta. O painel e o firmware são feitos no PC com Windows; o ThinkPad (Fedora) fica pros
-testes de host da Meta.
+`esp32/components/personagem/`; o resto é da Meta. O painel e o firmware são feitos no PC
+com Windows; o ThinkPad (Fedora) fica pros testes de host da Meta.
 
 ## Git e rastreio
 
