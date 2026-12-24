@@ -4990,11 +4990,11 @@ static void frame_tick_body(void)
         ((mode == MUSE_MODE_LISTENING) != (muse_voice_call_view() == MUSE_VOICE_VIEW_LISTENING))) level = 0;
     s_level += (level - s_level) * (level > s_level ? 0.6f : 0.2f);
 
+    if (face_bg_up()
 #if CONFIG_PERSONAGEM
-    if (face_bg_up() || personagem_no_lugar_do_rosto()) {
-#else
-    if (face_bg_up()) {
+        || personagem_no_lugar_do_rosto()
 #endif
+        ) {
         /* The avatar face: no Pixel Muse to draw, so the turn shows
          * on the turn dot (s_avatar_up stays false). */
         update_status(mode, now);
