@@ -36,7 +36,7 @@ export function desenharClipes(peca, clipes) {
 }
 
 // Descreve cada quadro da ação sem desenhar: {ms, movimento, invertido, partes: [{peca, clipes, dx, dy}]}.
-function* planejar({base, cabeca, chapeus}, acao, unidadeMs) {
+export function* planejar({base, cabeca, chapeus}, acao, unidadeMs) {
     if (!base.acoes[acao])
         throw new Error('A base não tem este gesto nesta direção.');
     const pecas = new Map([['base', base], ['cabeca', cabeca], ...VAGAS.map(v => [v, chapeus[v]])].filter(([, p]) => p));
