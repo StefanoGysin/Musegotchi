@@ -46,6 +46,8 @@ As tabelas do corpo vêm nesta ordem, uma colada na outra. O lugar de cada uma s
 - **Direção.** De 0 a 7 no sentido horário. 0 é de frente.
 - **Modo.** 0 repete os primeiros `ciclo` quadros, 1 toca uma vez e volta ao gesto de parado, 2 toca uma vez e fica no
   último quadro.
+- **Gestos repetidos.** O mesmo gesto pode aparecer duas vezes, com modos diferentes. A sequência que se repete precisa
+  terminar onde o corpo e os chapéus voltam juntos ao começo, e a que toca uma vez, não.
 - **Momentos.** Dizem que gesto a placa mostra em cada situação, nesta ordem: parado, descanso, ouvindo, pensando,
   respondendo, erro, desligando, toque e toque duplo. O de parado é obrigatório e vale para os que faltarem. Trocar o
   gesto de um momento é trocar um dado do arquivo, sem compilar o firmware.

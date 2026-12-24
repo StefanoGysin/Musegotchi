@@ -7,7 +7,7 @@ export const DIRECOES = ['Sul', 'Sudoeste', 'Oeste', 'Noroeste', 'Norte', 'Norde
 
 // Na ordem dos grupos do ACT. O modo diz ao palco como a sequência toca:
 // olhar repete só a pose escolhida da cabeça, repetir não para, umaVez volta para parado,
-// pose mostra o primeiro quadro e ultimo segura o final.
+// pose deixa o corpo no primeiro movimento e ultimo segura o final.
 export const GESTOS = [
     {chave: 'parado', nome: 'Parado', modo: 'olhar'}, {chave: 'andar', nome: 'Andar', modo: 'repetir'},
     {chave: 'sentar', nome: 'Sentar', modo: 'olhar'}, {chave: 'pegar', nome: 'Pegar', modo: 'umaVez'},
@@ -30,9 +30,9 @@ export const MOMENTOS_DA_PLACA = {
     respondendo: {gesto: 'andar'}, erro: {gesto: 'dano'}, desligando: {gesto: 'morrer'}, toque: {gesto: 'pegar'}, toqueDuplo: {gesto: 'ataque1'}
 };
 
-// As ações que o palco toca e quantos movimentos de cada uma ele chega a mostrar, conforme o modo.
+// As ações que o palco toca, o modo e quantos movimentos de cada uma ele chega a mostrar.
 export const POSES = GESTOS.flatMap(({modo}, g) => DIRECOES.map((_, d) =>
-    ({acao: g * 8 + d, movimentos: modo === 'olhar' ? 3 : modo === 'pose' ? 1 : Infinity})));
+    ({acao: g * 8 + d, modo, movimentos: modo === 'olhar' ? 3 : modo === 'pose' ? 1 : Infinity})));
 
 export function direcaoMaisProxima(dx, dy) {
     // Y cresce para baixo.

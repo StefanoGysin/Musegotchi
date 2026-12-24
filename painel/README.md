@@ -65,6 +65,11 @@ Se a coleção ou o arquivo da placa mudar, refaça também a amostra que o test
 
     node painel/tests/apoio/amostra.mjs esp32/tests/vectors/personagem
 
+Os quadros do ro-sprites, tanto os esperados nos testes quanto os de referência, foram montados com uma
+regra de tempo antiga, que deixava os chapéus rápidos demais. Ela só existe em
+`ferramentas/regra_antiga.mjs`, para essas comparações continuarem conferindo a montagem. O tempo que o
+painel usa tem teste próprio, em `tests/relogio.test.mjs`.
+
 Ao mexer no montador ou no leitor de pacotes, refaça também os quadros de referência:
 
     node painel/ferramentas/conferir_referencias.mjs <pacote.zip> <pasta das referências>
@@ -81,7 +86,8 @@ confere o que houver na pasta, mas isso não vale como verificação.
 - `modulos/zip.js`, `png.js` e `pacote.js`: leitura e conferência do pacote.
 - `modulos/limites.js`: os tetos de tamanho e de trabalho, com os maiores valores reais.
 - `modulos/montador.js` e `pixels.js`: montagem dos quadros, só com cálculo.
-- `modulos/relogio.js`: a regra de tempo, inclusive a dos chapéus animados.
+- `modulos/relogio.js`: a regra de tempo, inclusive a dos chapéus animados. O palco e o arquivo da
+  placa usam a mesma.
 - `modulos/ragnarok.js` e `roupas.js`: gestos, direções, vagas, conflitos e o gesto de cada
   momento da placa.
 - `modulos/placa.js`: o arquivo de personagem da placa, só com cálculo.
@@ -97,5 +103,8 @@ confere o que houver na pasta, mas isso não vale como verificação.
 - Não monta capa, arma nem escudo.
 - Não abre ZIP64: o pacote pode ter até 65.534 arquivos.
 - Peça ou gesto que passe dos tetos de `modulos/limites.js` é recusado com o número da peça.
-- O tempo dos chapéus com mais quadros que a cabeça é uma dedução, ainda sem confirmação no jogo.
+- O tempo dos chapéus com mais quadros que a cabeça segue a regra de um cliente aberto que documenta o
+  original e o tempo declarado em cada peça. Não foi conferido diretamente no jogo.
+- Num gesto que se repete, o corpo e os chapéus precisam voltar juntos ao começo. Quando isso pediria mais
+  de 500 quadros, o ciclo é cortado onde o corpo fecha, e um chapéu pode dar um pequeno salto.
 - Lembrar o último pacote só funciona no Chrome e no Edge.

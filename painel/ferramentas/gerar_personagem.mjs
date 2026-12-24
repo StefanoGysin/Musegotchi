@@ -28,7 +28,7 @@ try {
     const {bytes, faltas, reduzidas} = gerarArquivo({nome, personagem, unidadeMs: pacote.unidadeMs, gestos: GESTOS_DA_PLACA,
         momentos: MOMENTOS_DA_PLACA, ampliacao});
 
-    const {quadros, forma, perto, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, pacote.unidadeMs);
+    const {quadros, forma, perto, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, MOMENTOS_DA_PLACA, pacote.unidadeMs);
     if (forma || (longe && !reduzidas.length))
         throw new Error(`O arquivo não bate com o painel: ${forma} quadros com outra forma e ${longe} pixels com outra cor. Nada foi gravado.`);
     await writeFile(saida, bytes);

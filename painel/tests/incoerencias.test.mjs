@@ -99,14 +99,14 @@ test('ação com trabalho demais é recusada com o número da peça', async () =
         movimento.clipes[0].sy = 50;
         f.acoes[0].movimentos = Array(80).fill(movimento);
     }));
-    assert.throws(() => [...montar({base: peca, cabeca: null, chapeus: {}}, 0, 25)], /Peça 9001: este gesto pede pixels demais/);
-    assert.ok([...montar({base: peca, cabeca: null, chapeus: {}}, 1, 25)].length, 'os outros gestos continuam');
+    assert.throws(() => [...montar({base: peca, cabeca: null, chapeus: {}}, 0, 'olhar', 25)], /Peça 9001: este gesto pede pixels demais/);
+    assert.ok([...montar({base: peca, cabeca: null, chapeus: {}}, 1, 'repetir', 25)].length, 'os outros gestos continuam');
 });
 
 test('chapéu com subquadros demais é recusado com o número dele', async () => {
     const pacote = await abrirPacote(criarPacote(mudarFicha('9003', f => { f.acoes[56].movimentos = Array(599).fill(f.acoes[56].movimentos[0]); })));
     const personagem = {base: await pacote.peca('9001'), cabeca: await pacote.peca('9002'), chapeus: {alto: await pacote.peca('9003')}};
-    assert.throws(() => [...montar(personagem, 56, 25)], /Peça 9003: este gesto pede quadros demais/);
+    assert.throws(() => [...montar(personagem, 56, 'pose', 25)], /Peça 9003: este gesto pede quadros demais/);
 });
 
 test('cada teto de tamanho recusa a peça com o número dela', async () => {

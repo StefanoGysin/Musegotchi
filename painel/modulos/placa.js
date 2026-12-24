@@ -1,7 +1,7 @@
 // Arquivo de personagem da placa (.mgp): transforma uma montagem em paletas, imagens só com os trechos visíveis,
 // receita de cada quadro, gestos e momentos. Só cálculo, sem página, pacote nem o nome de jogo nenhum: quem chama
 // diz os gestos e os momentos. O formato está descrito em esp32/components/personagem/README.md.
-import {desenharClipes, medirAcao, montar, planejar} from './montador.js';
+import {desenharClipes, montar, planejarNoTeto} from './montador.js';
 import {compor} from './pixels.js';
 import {crc32} from './zip.js';
 
@@ -136,6 +136,21 @@ function textoCurto(texto, bytes) {
     return curto;
 }
 
+// olhar e pose são do palco. No arquivo os dois repetem: o que muda é quantos quadros entram no ciclo.
+const modoNoArquivo = modo => MODOS.includes(modo) ? modo : 'repetir';
+
+// As sequências do arquivo: cada gesto no modo dele e, quando um momento pede outro modo, mais uma nesse modo. A que
+// repete precisa fechar o ciclo do corpo e dos chapéus, e a que toca uma vez, não: uma não serve no lugar da outra.
+function sequencias(gestos, momentos) {
+    const todas = [...gestos];
+    for (const {gesto, direcao = 0, modo} of Object.values(momentos)) {
+        const g = modo && gestos.find(o => o.nome === gesto && o.direcao === direcao);
+        if (g && modoNoArquivo(g.modo) !== modo && !todas.some(o => o.nome === gesto && o.direcao === direcao && o.modo === modo))
+            todas.push({...g, modo});
+    }
+    return todas;
+}
+
 // gestos é uma lista {nome, direcao, acao, modo}: acao é o número da ação nas peças, direcao vai de 0 (de frente) a 7,
 // no sentido horário, e modo é o de GESTOS em ragnarok.js. momentos liga cada nome de MOMENTOS a {gesto, direcao, modo},
 // e o modo só vem quando muda o do gesto. Devolve {bytes, faltas, reduzidas}: os gestos que ficaram de fora, com o
@@ -153,12 +168,11 @@ export function gerarArquivo({nome, personagem, unidadeMs, gestos, momentos, amp
         return prontos.get(clipe);
     }
 
-    for (const {nome: gesto, direcao, acao, modo} of gestos) {
+    for (const {nome: gesto, direcao, acao, modo} of sequencias(gestos, momentos)) {
         const quadro = quadros.length, parte = partes.length;
         let daPrimeiraPose = 0;
         try {
-            medirAcao(personagem, acao, unidadeMs);
-            for (const {ms, movimento, partes: pecas} of planejar(personagem, acao, unidadeMs)) {
+            for (const {ms, movimento, partes: pecas} of planejarNoTeto(personagem, acao, modo, unidadeMs)) {
                 const primeira = partes.length;
                 for (const {peca, clipes, dx, dy} of pecas)
                     for (const clipe of clipes) {
@@ -181,14 +195,13 @@ export function gerarArquivo({nome, personagem, unidadeMs, gestos, momentos, amp
             continue;
         }
         const n = quadros.length - quadro;
-        prontosGestos.push({nome: gesto, direcao, modo: MODOS.includes(modo) ? modo : 'repetir', quadro, n,
-            ciclo: modo === 'olhar' ? daPrimeiraPose : modo === 'pose' ? 1 : n});
+        prontosGestos.push({nome: gesto, direcao, modo: modoNoArquivo(modo), quadro, n, ciclo: modo === 'olhar' ? daPrimeiraPose : n});
     }
 
-    const achar = m => m ? prontosGestos.findIndex(g => g.nome === m.gesto && g.direcao === (m.direcao ?? 0)) : -1;
+    const achar = m => m ? prontosGestos.findIndex(g => g.nome === m.gesto && g.direcao === (m.direcao ?? 0) && (!m.modo || g.modo === m.modo)) : -1;
     if (achar(momentos.parado) < 0)
         throw new ErroDeArquivo('Falta o gesto do momento parado, e a placa precisa dele.');
-    const linhas = MOMENTOS.map(m => ({gesto: achar(momentos[m]), modo: momentos[m]?.modo}));
+    const linhas = MOMENTOS.map(m => ({gesto: achar(momentos[m])}));
     return {bytes: escrever({nome, ampliacao, descansoS, caixa, ...acervo, quadros, partes, gestos: prontosGestos, momentos: linhas}),
         faltas, reduzidas: [...acervo.reduzidas]};
 }
@@ -259,10 +272,10 @@ function escrever({nome, ampliacao, descansoS, caixa, imagens, paletas, quadros,
         v.setUint32(p + 20, quadro, true);
         v.setUint16(p + 24, ciclo, true);
     });
-    momentos.forEach(({gesto, modo}, i) => {
+    momentos.forEach(({gesto}, i) => {
         const p = onde.momentos + i * TABELAS.momentos;
         v.setUint16(p, gesto < 0 ? NENHUM : gesto, true);
-        v.setUint8(p + 2, modo ? MODOS.indexOf(modo) : DO_GESTO);
+        v.setUint8(p + 2, DO_GESTO);
     });
     v.setUint32(12, crc32(bytes.subarray(CABECALHO)), true);
     v.setUint32(CABECALHO - 4, crc32(bytes.subarray(0, CABECALHO - 4)), true);
@@ -322,10 +335,11 @@ export const remontar = ({imagens}, {partes}) =>
 
 // Compara cada quadro do arquivo com o do montador. forma conta os quadros que diferem no tempo, no lugar ou no
 // contorno. perto conta os pixels a um passo do RGB565 de distância, que só uma mistura de alfa pode dar, e longe, os demais.
-export function conferirArquivo(bytes, personagem, gestos, unidadeMs) {
-    const arquivo = lerArquivo(bytes), conta = {quadros: 0, forma: 0, perto: 0, longe: 0};
+export function conferirArquivo(bytes, personagem, gestos, momentos, unidadeMs) {
+    const arquivo = lerArquivo(bytes), conta = {quadros: 0, forma: 0, perto: 0, longe: 0}, pedidas = sequencias(gestos, momentos);
     for (const g of arquivo.gestos) {
-        const {acao} = gestos.find(o => o.nome === g.nome && o.direcao === g.direcao), esperados = [...montar(personagem, acao, unidadeMs)];
+        const {acao, modo} = pedidas.find(o => o.nome === g.nome && o.direcao === g.direcao && modoNoArquivo(o.modo) === g.modo);
+        const esperados = [...montar(personagem, acao, modo, unidadeMs)];
         if (esperados.length !== g.n)
             conta.forma++;
         esperados.slice(0, g.n).forEach(({imagem: a, origem, duracao}, k) => {

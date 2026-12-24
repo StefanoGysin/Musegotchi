@@ -35,7 +35,7 @@ const pintar = (w, h, cor) => ({w, h, px: Uint8Array.from({length: w * h * 4}, (
 for (const [nome, caso] of Object.entries(CASOS))
     test(`todos os quadros iguais aos do palco: ${nome}`, async () => {
         const personagem = await vestir(caso), {bytes, faltas, reduzidas} = gerar(personagem);
-        const {quadros, forma, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, 25);
+        const {quadros, forma, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, MOMENTOS_DA_PLACA, 25);
         assert.deepEqual({forma, longe, reduzidas}, {forma: 0, longe: 0, reduzidas: []});
         assert.ok(quadros >= GESTOS_DA_PLACA.length - faltas.length);
         // Só o corpo sem cabeça não tem imagem em Dano. O momento do erro fica sem gesto, e a placa usa Parado.
@@ -51,14 +51,20 @@ test('a amostra que o teste do firmware abre é a que o painel gera', async () =
 });
 
 test('o arquivo diz o que tocar em cada momento, e como', async () => {
-    const a = lerArquivo(gerar(await vestir(CASOS['todas as camadas, com razões 2 e 3']), {descansoS: 45, ampliacao: 3}).bytes);
+    const personagem = await vestir(CASOS['todas as camadas, com razões 2 e 3']), a = lerArquivo(gerar(personagem, {descansoS: 45, ampliacao: 3}).bytes);
     const momento = m => { const {gesto, modo} = a.momentos[m], g = a.gestos[gesto]; return `${g.nome} ${g.direcao} ${modo ?? g.modo}`; };
     assert.deepEqual(Object.keys(a.momentos).map(momento), ['parado 0 repetir', 'sentar 0 repetir', 'preparar 0 repetir', 'conjurar 0 repetir',
         'andar 0 repetir', 'dano 0 umaVez', 'morrer 0 ultimo', 'pegar 0 umaVez', 'ataque1 0 umaVez']);
-    assert.deepEqual([a.nome, a.descansoS, a.ampliacao, a.gestos.length], ['Teste', 45, 3, 104]);
-    // Parado e Sentar guardam as três poses de olhar, mas só a primeira se repete. Ela tem 4 tempos, por causa dos chapéus.
+    assert.deepEqual([a.nome, a.descansoS, a.ampliacao], ['Teste', 45, 3]);
+    assert.deepEqual([lerArquivo(gerar(personagem).bytes).descansoS, lerArquivo(gerar(personagem).bytes).ampliacao], [60, 2], 'os padrões');
+    // Parado e Sentar guardam as três poses de olhar, mas só a primeira se repete. Os chapéus, de 2 quadros de 25 ms e 3 de
+    // 50 ms, fecham em 150 ms: 6 quadros por pose.
     const parado = a.gestos[a.momentos.parado.gesto], andar = a.gestos[a.momentos.respondendo.gesto];
-    assert.deepEqual([parado.ciclo, parado.n, andar.ciclo === andar.n], [4, 12, true]);
+    assert.deepEqual([parado.ciclo, parado.n, andar.ciclo === andar.n], [6, 18, true]);
+    // Conjurar entra duas vezes. O gesto toca o corpo uma vez, 2 × 50 ms. O de pensar se repete, e fecha com os chapéus em 300 ms.
+    const total = g => a.quadros.slice(g.quadro, g.quadro + g.n).reduce((s, q) => s + q.us, 0) / 1000, conjurar = a.gestos.filter(g => g.nome === 'conjurar' && !g.direcao);
+    assert.deepEqual(conjurar.map(g => [g.modo, total(g)]), [['umaVez', 100], ['repetir', 300]]);
+    assert.equal(a.gestos.length, 13 * 8 + 1);
 });
 
 test('imagem repetida ou espelhada entra uma vez só', () => {
@@ -66,7 +72,7 @@ test('imagem repetida ou espelhada entra uma vez só', () => {
     const personagem = dePecaUnica([lado, espelho, lado]), {bytes} = gerar(personagem, soParado), a = lerArquivo(bytes);
     assert.equal(a.imagens.length, 1);
     assert.deepEqual(a.quadros.map(q => q.partes[0].espelho), [false, true, false]);
-    assert.deepEqual(conferirArquivo(bytes, personagem, soParado.gestos, 25), {quadros: 3, forma: 0, perto: 0, longe: 0});
+    assert.deepEqual(conferirArquivo(bytes, personagem, soParado.gestos, soParado.momentos, 25), {quadros: 3, forma: 0, perto: 0, longe: 0});
 });
 
 test('cada peça tem a sua paleta, e abre outra quando passa de 256 cores', () => {
@@ -75,7 +81,7 @@ test('cada peça tem a sua paleta, e abre outra quando passa de 256 cores', () =
     const {bytes, reduzidas} = gerar(personagem, soParado);
     assert.deepEqual(lerArquivo(bytes).paletas.map(p => p.length), [200, 200]);
     assert.deepEqual(reduzidas, []);
-    assert.equal(conferirArquivo(bytes, personagem, soParado.gestos, 25).longe, 0);
+    assert.equal(conferirArquivo(bytes, personagem, soParado.gestos, soParado.momentos, 25).longe, 0);
 });
 
 test('imagem com mais de 256 cores junta as parecidas e avisa, sem mudar o contorno', () => {
@@ -83,12 +89,12 @@ test('imagem com mais de 256 cores junta as parecidas e avisa, sem mudar o conto
     const {bytes, reduzidas} = gerar(personagem, soParado);
     assert.deepEqual(reduzidas, ['x']);
     assert.equal(lerArquivo(bytes).paletas[0].length, 256);
-    assert.equal(conferirArquivo(bytes, personagem, soParado.gestos, 25).forma, 0);
+    assert.equal(conferirArquivo(bytes, personagem, soParado.gestos, soParado.momentos, 25).forma, 0);
 });
 
 test('linha larga, com buraco e trecho maiores que 255', () => {
     const personagem = dePecaUnica([pintar(510, 2, i => [200, 100, 50, i < 300 || i > 1015 ? 255 : 0])]);
-    assert.deepEqual(conferirArquivo(gerar(personagem, soParado).bytes, personagem, soParado.gestos, 25), {quadros: 1, forma: 0, perto: 0, longe: 0});
+    assert.deepEqual(conferirArquivo(gerar(personagem, soParado).bytes, personagem, soParado.gestos, soParado.momentos, 25), {quadros: 1, forma: 0, perto: 0, longe: 0});
     assert.throws(() => gerar(dePecaUnica([pintar(511, 1, () => [1, 2, 3, 255])]), soParado), ErroDeArquivo);
 });
 

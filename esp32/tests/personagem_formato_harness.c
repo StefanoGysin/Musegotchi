@@ -210,6 +210,19 @@ static void sobreviver_ao_acaso(void)
     printf("%u arquivos trocados ao acaso recusados e %u montados sem sair da tela\n", (unsigned)recusados, (unsigned)aceitos);
 }
 
+// O modo escrito no momento vale mais que o do gesto. O painel não o usa, mas o formato permite.
+static void conferir_modo_do_momento(void)
+{
+    uint8_t *b = copiar(tamanho);
+    b[tamanho - ler32(original, 96) - ler16(original, 82) * 4 + PERS_PENSANDO * 4 + 2] = PERS_ULTIMO;
+    refazer_crcs(b);
+    pers_t p;
+    pers_modo_t modo;
+    assert(!pers_abrir(b, tamanho, &p));
+    assert(!strcmp(pers_gesto(&p, PERS_PENSANDO, &modo)->nome, "conjurar") && modo == PERS_ULTIMO);
+    free(b);
+}
+
 static void conferir_sequencias(void)
 {
     const pers_gesto_t tres = {.n = 3, .ciclo = 3}, olhar = {.n = 6, .ciclo = 2}, pose = {.n = 4, .ciclo = 1};
@@ -244,6 +257,7 @@ int main(int argc, char **argv)
     assert(!strcmp(pers_gesto(&p, PERS_TOQUE, &modo)->nome, "pegar") && modo == PERS_UMA_VEZ);
     assert(!strcmp(pers_gesto(&p, PERS_ERRO, &modo)->nome, "parado") && modo == PERS_REPETIR);   // a amostra não tem Dano
     assert(!strcmp(pers_gesto(&p, PERS_MOMENTOS, &modo)->nome, "parado") && modo == PERS_REPETIR);
+    conferir_modo_do_momento();
     conferir_corte(&p);
     recusar_cortado_e_trocado();
     recusar_conteudo_invalido();
