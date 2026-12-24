@@ -87,7 +87,7 @@ O personagem entra no lugar do rosto do Muse, que deixa de ser calculado. Os tex
 os da Meta. Com o rosto do Muse escolhido, ou sem personagem que sirva, a tela fica como ela a fez.
 
 - **Momentos.** O que o Muse está fazendo decide o gesto. Com ele parado, valem o toque e, depois do tempo do arquivo sem
-  conversa nem toque, o descanso. Ele só aparece se a tela continuar acesa até lá.
+  conversa nem toque, o descanso. O painel grava 15 segundos. Ele só aparece se a tela continuar acesa até lá.
 - **Toque.** Um toque responde na hora, e outro em até 0,4 s troca pelo gesto de toque duplo. Segurar abre a lista, que
   fecha sozinha se a conversa começar, se a página mudar ou depois de 20 s sem toque.
 - **Memória.** Só o escolhido fica na PSRAM, e o anterior é solto antes. Ele só carrega se depois sobrar 1,2 MB, porque a

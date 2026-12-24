@@ -48,7 +48,8 @@ A página ainda não faz isso. Exporte a montagem por ela e, na raiz do reposit�
     node painel/ferramentas/gerar_personagem.mjs <pacote.zip> <montagem.json> <saida.mgp>
 
 O comando leva os 13 gestos nas 8 direções, em 2×, com o nome da montagem. `--nome` e
-`--ampliacao` mudam os dois últimos. Antes de gravar o arquivo, ele remonta cada quadro e compara
+`--ampliacao` mudam os dois últimos. Na placa, o personagem se senta depois de 15 segundos sem
+conversa nem toque. Antes de gravar o arquivo, ele remonta cada quadro e compara
 com o do palco: se algum não bater, não grava nada. O formato e como pôr o arquivo na placa estão
 em `esp32/components/personagem/README.md`.
 

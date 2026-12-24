@@ -155,7 +155,7 @@ function sequencias(gestos, momentos) {
 // no sentido horário, e modo é o de GESTOS em ragnarok.js. momentos liga cada nome de MOMENTOS a {gesto, direcao, modo},
 // e o modo só vem quando muda o do gesto. Devolve {bytes, faltas, reduzidas}: os gestos que ficaram de fora, com o
 // motivo, e as peças que perderam cores para caber na paleta.
-export function gerarArquivo({nome, personagem, unidadeMs, gestos, momentos, ampliacao = 2, descansoS = 60}) {
+export function gerarArquivo({nome, personagem, unidadeMs, gestos, momentos, ampliacao = 2, descansoS = 15}) {
     const acervo = criarAcervo(), prontos = new Map(), quadros = [], partes = [], prontosGestos = [], faltas = [];
     const caixa = [Infinity, Infinity, -Infinity, -Infinity];
 

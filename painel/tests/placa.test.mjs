@@ -56,7 +56,7 @@ test('o arquivo diz o que tocar em cada momento, e como', async () => {
     assert.deepEqual(Object.keys(a.momentos).map(momento), ['parado 0 repetir', 'sentar 0 repetir', 'preparar 0 repetir', 'conjurar 0 repetir',
         'andar 0 repetir', 'dano 0 umaVez', 'morrer 0 ultimo', 'pegar 0 umaVez', 'ataque1 0 umaVez']);
     assert.deepEqual([a.nome, a.descansoS, a.ampliacao], ['Teste', 45, 3]);
-    assert.deepEqual([lerArquivo(gerar(personagem).bytes).descansoS, lerArquivo(gerar(personagem).bytes).ampliacao], [60, 2], 'os padrões');
+    assert.deepEqual([lerArquivo(gerar(personagem).bytes).descansoS, lerArquivo(gerar(personagem).bytes).ampliacao], [15, 2], 'os padrões');
     // Parado e Sentar guardam as três poses de olhar, mas só a primeira se repete. Os chapéus, de 2 quadros de 25 ms e 3 de
     // 50 ms, fecham em 150 ms: 6 quadros por pose.
     const parado = a.gestos[a.momentos.parado.gesto], andar = a.gestos[a.momentos.respondendo.gesto];
