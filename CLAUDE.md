@@ -1,8 +1,8 @@
 # Musegotchi
 
 Fork **público** de `meta/muse-gadget-sdk`. O objetivo é criar, por cima do firmware da
-Meta, uma interface e personagens meus. O código próprio fica em `painel/`; o resto é da
-Meta. O painel e o firmware são feitos no PC com Windows; o ThinkPad (Fedora) fica pros
+Meta, uma interface e personagens meus. O código próprio fica em `painel/` e em
+`esp32/components/personagem/`; o resto é da Meta. O painel e o firmware são feitos no PC com Windows; o ThinkPad (Fedora) fica pros
 testes de host da Meta.
 
 ## Git e rastreio
@@ -70,6 +70,11 @@ Gravar, de dentro de `esp32/build-muse-waveshare-s3-175c/`, com a porta da placa
 
 - O avatar Jollybot (`esp32/avatar/`) é da Meta, fora da licença Apache: não serve de
   base pros meus personagens.
+- Pacotes de peças, montagens e arquivos `.mgp` nunca entram no Git. A exceção é a amostra
+  inventada dos testes.
+- Na 1.75C eles ficam na flash de `0x1000000` a `0x1FFFFFF`, fora da tabela de partições.
+  Gravar ou apagar essa faixa também é só com ordem minha. Como fazer:
+  `esp32/components/personagem/README.md`.
 
 ## Mapa
 
@@ -78,6 +83,8 @@ Gravar, de dentro de `esp32/build-muse-waveshare-s3-175c/`, com a porta da placa
 - `painel/`: meu painel no navegador. Monta personagens a partir de pacotes de peças e testa
   os gestos. Como abrir e testar: `painel/README.md`.
 - `esp32/`: firmware; `esp32/simulator/`: a interface no computador.
+- `esp32/components/personagem/`: meu componente, que mostra os personagens na tela inicial.
+  O README dele traz o formato do arquivo e a guarda na flash.
 - `avatar_pixel/`: conversor de imagem em sprites.
 - `protocols/`: contratos com o app.
 - O resto é da Meta; ver `README.md`.

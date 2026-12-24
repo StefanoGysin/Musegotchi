@@ -38,8 +38,19 @@ quadro das peças que aparecem na lista. Confere CRC, SHA-256, ficha contra índ
 estrutura dos PNGs, paleta e transparência. Se algo não bate, o pacote ou a peça é recusado com o
 motivo.
 
-Os pacotes não fazem parte deste repositório. O `.gitignore` desta pasta segura os ZIPs e as
-montagens exportadas.
+Os pacotes não fazem parte deste repositório. O `.gitignore` desta pasta segura os ZIPs, as
+montagens exportadas e os personagens gerados.
+
+## Como gerar o personagem da placa
+
+A página ainda não faz isso. Exporte a montagem por ela e, na raiz do repositório, rode:
+
+    node painel/ferramentas/gerar_personagem.mjs <pacote.zip> <montagem.json> <saida.mgp>
+
+O comando leva os 13 gestos nas 8 direções, em 2×, com o nome da montagem. `--nome` e
+`--ampliacao` mudam os dois últimos. Antes de gravar o arquivo, ele remonta cada quadro e compara
+com o do palco: se algum não bater, não grava nada. O formato e como pôr o arquivo na placa estão
+em `esp32/components/personagem/README.md`.
 
 ## Como testar
 
@@ -49,6 +60,10 @@ Precisa do Node 22 e, para testar o servidor, do Python. Na raiz do repositório
 
 Os testes usam uma coleção inventada. Os quadros esperados vêm do montador em Python do
 ro-sprites. Se a coleção mudar, refaça com `python -I -B painel/tests/gerar_esperados.py <ro-sprites>`.
+
+Se a coleção ou o arquivo da placa mudar, refaça também a amostra que o teste do firmware abre:
+
+    node painel/tests/apoio/amostra.mjs esp32/tests/vectors/personagem
 
 Ao mexer no montador ou no leitor de pacotes, refaça também os quadros de referência:
 
@@ -67,7 +82,9 @@ confere o que houver na pasta, mas isso não vale como verificação.
 - `modulos/limites.js`: os tetos de tamanho e de trabalho, com os maiores valores reais.
 - `modulos/montador.js` e `pixels.js`: montagem dos quadros, só com cálculo.
 - `modulos/relogio.js`: a regra de tempo, inclusive a dos chapéus animados.
-- `modulos/ragnarok.js` e `roupas.js`: gestos, direções, vagas e conflitos.
+- `modulos/ragnarok.js` e `roupas.js`: gestos, direções, vagas, conflitos e o gesto de cada
+  momento da placa.
+- `modulos/placa.js`: o arquivo de personagem da placa, só com cálculo.
 - `modulos/palco.js`: a cena, sem saber de onde vêm as peças.
 - `modulos/personagens.js`: personagens salvos e montagens em arquivo.
 - `modulos/rascunho.js`: a montagem da tela, que volta depois de recarregar.
