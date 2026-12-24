@@ -53,6 +53,32 @@ As tabelas do corpo vêm nesta ordem, uma colada na outra. O lugar de cada uma s
 O leitor confere o arquivo inteiro antes de usar: versão, tamanhos, os dois CRCs, cada índice e cada trecho de pixels.
 O que não serve é recusado com o motivo.
 
+## A guarda
+
+Os personagens ficam na flash de `0x1000000` a `0x1FFFFFF`, os 16 MB de cima da 1.75C, fora da tabela de partições. O
+firmware só lê essa faixa. No boot, se a flash for menor ou se alguma partição entrar na faixa, a guarda é desativada, com
+o motivo no log.
+
+- A faixa tem 256 blocos de 64 KB. Cada arquivo começa num bloco e ocupa os seguintes, sem buracos. Cabem até 64
+  personagens.
+- Não há índice. No boot, o firmware lê o começo de cada bloco e guarda na lista os que têm um cabeçalho inteiro.
+- O cabeçalho cabe em uma página da flash. Quem gravar pela placa grava o cabeçalho por último, e quem apagar o apaga
+  primeiro: uma gravação interrompida não vira personagem e não estraga os outros.
+- Um cabeçalho dentro de outro arquivo quer dizer que o de fora foi sobrescrito. Ele é recusado, e o novo vale.
+- Depois de carregar o escolhido, o firmware confere aos poucos o CRC dos outros. O que tem defeito sai da lista, com o
+  motivo no log.
+- A escolha fica na nvs, no espaço `personagem`, chave `escolha`: o endereço e o nome. Se o arquivo mudou de lugar, vale o
+  nome. Se sumiu, entra o primeiro que servir.
+- Quando a placa é pareada com outra conta, os personagens ficam. A escolha é apagada com os outros ajustes, e volta o
+  primeiro.
+
+Para gravar pelo computador, use um endereço múltiplo de `0x10000` dentro da faixa e que não caia em outro arquivo, de
+dentro do ambiente do ESP-IDF:
+
+    python -m esptool --chip esp32s3 -p COM3 -b 460800 --after watchdog-reset write-flash 0x1000000 personagem.mgp
+
+Para retirar, apague os blocos que ele ocupa: `erase-region <endereço> <blocos × 0x10000>`.
+
 ## Como testar
 
 O leitor tem teste de host, `esp32/tests/test_personagem_formato.py`, que abre a amostra de
