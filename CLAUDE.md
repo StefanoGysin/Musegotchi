@@ -3,7 +3,7 @@
 Fork **público** de `meta/muse-gadget-sdk`. O objetivo é criar, por cima do firmware da
 Meta, uma interface e personagens meus. O código próprio fica em `painel/` e em
 `esp32/components/personagem/`; o resto é da Meta. O painel e o firmware são feitos no PC
-com Windows; o ThinkPad (Fedora) fica pros testes de host da Meta.
+com Windows. Os testes de host da Meta rodam no GitHub; o ThinkPad (Fedora) fica de reserva.
 
 ## Git e rastreio
 
@@ -91,10 +91,11 @@ Gravar, de dentro de `esp32/build-muse-waveshare-s3-175c/`, com a porta da placa
 
 ## Verificações
 
-- Mudança em `esp32/`: no PC, a compilação da 1.75C passa; no ThinkPad, os testes de host
+- Mudança em `esp32/`: no PC, a compilação da 1.75C passa; no GitHub, os testes de host
   (`esp32/AGENTS.md`, "Tests") passam, ou falham só no que a main já falhava antes da
-  mudança, com essas falhas listadas no relato.
-- Mudança de interface: também o simulador (`esp32/simulator/README.md`).
+  mudança, com essas falhas listadas no relato. Eles rodam no workflow "ESP32 firmware"
+  (`esp32.yml`), que o agente inicia na branch, no meu fork, depois do meu push.
+- Mudança de interface: também o simulador (`esp32/simulator/README.md`), no mesmo workflow.
 - Mudança em `painel/`: `node --test painel/tests/*.test.mjs` passa. Se mexer no montador ou
   no leitor de pacotes, refazer também os quadros de referência do ro-sprites, sem
   divergência; o comando está em `painel/README.md`.
