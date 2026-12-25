@@ -1,4 +1,4 @@
-// Monta a lista a cada abertura, com os personagens que servem naquela hora. Quem decide quando ela pode abrir e quando
+// Monta a lista a cada abertura, com os personagens que servem naquela hora. Quem a deixa aberta a abre de novo se eles mudarem. Quem decide quando ela pode abrir e quando
 // precisa fechar é personagem.c.
 #include "personagem_lista.h"
 
@@ -109,9 +109,13 @@ void lista_abrir(lv_obj_t *pagina, int atual, void (*ao_escolher)(int item))
     lv_obj_set_style_bg_color(rolo, lv_color_hex(COR_APERTADA), LV_PART_SCROLLBAR);
 
     lv_obj_t *marcada = NULL;
-    for (int i = 0; i < guarda_quantos(); i++) {
-        if (guarda_item(i)->serve) {
-            lv_obj_t *b = botao(rolo, guarda_item(i)->cab.nome, i, i == atual);
+    int ordem[GUARDA_ITENS];
+    const int n = guarda_em_ordem(ordem);
+    for (int k = 0; k < n; k++) {
+        const int i = ordem[k];
+        guarda_item_t g;
+        if (guarda_ver(i, &g) && g.serve) {
+            lv_obj_t *b = botao(rolo, g.cab.nome, i, i == atual);
             marcada = i == atual ? b : marcada;
         }
     }

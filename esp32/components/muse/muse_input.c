@@ -56,6 +56,9 @@
 #include "esp_sleep.h"
 #endif
 
+#if CONFIG_PERSONAGEM
+#include "personagem_cabo.h"
+#endif
 #include "muse_audio.h"
 #include "muse_battery.h"
 #include "muse_ble.h"
@@ -3731,6 +3734,10 @@ static void serial_task(void *arg)
             bool whole = read_line(line ? line : none, line ? SERIAL_LINE : sizeof(none));
             if (line && whole && muse_local_press_console(line)) {
                 /* update.arm: the wired console's own word, an update with no press (never the Nordic UART's) */
+#if CONFIG_PERSONAGEM
+            } else if (line && whole && personagem_cabo(line)) {
+                /* the panel's own words: characters over the wired console only */
+#endif
             } else if (line && !console_command(line, whole)) {
                 muse_ble_command(line, MUSE_LINE_WIRED);   /* the physical console port's (the only wired origin) */
             }
