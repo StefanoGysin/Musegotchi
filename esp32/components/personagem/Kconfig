@@ -1,0 +1,22 @@
+menu "Personagem"
+
+    config PERSONAGEM
+        bool "Personagem animado no lugar do rosto do Muse"
+        depends on MUSE_ENABLED && !MUSE_UI_FREEINK && SPIRAM_FETCH_INSTRUCTIONS && SPIRAM_RODATA
+        default y if MUSE_BOARD_WAVESHARE_S3_175C
+        default n
+        help
+            Mostra na tela inicial um personagem guardado na flash, de 16 a 32 MB, fora da tabela de partições.
+            O personagem reage à conversa e ao toque, e segurar o rosto abre a lista para trocar. Sem nenhum
+            personagem guardado, o rosto do Muse aparece como sempre.
+            Ler a flash durante a animação só não trava a placa porque o código e os dados constantes rodam da PSRAM.
+
+    config PERSONAGEM_MEDIR
+        bool "Medir os quadros do personagem"
+        depends on PERSONAGEM && MUSE_PERF
+        default y
+        help
+            Escreve no log, a cada 5 segundos, quantos quadros chegaram à tela no tempo, o uso do processador e a
+            memória livre. Só para medir: o firmware normal não leva isto.
+
+endmenu

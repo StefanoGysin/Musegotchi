@@ -51,6 +51,9 @@ function sequencia(quadros, modo) {
             (imagem === null ? origem !== null : !imagem || !Array.isArray(origem) ||
                 origem.length !== 2 || !origem.every(Number.isFinite)))
             throw Error('Quadro inválido.');
+        // Na pose o corpo não sai do primeiro movimento.
+        if (modo === 'pose' && movimento)
+            continue;
         // Só as posturas de olhar têm um relógio independente por movimento do corpo.
         const chave = modo === 'olhar' ? movimento : 0;
         if (!ciclos.has(chave))
@@ -191,9 +194,7 @@ export function criarCena(fonte, area, {modos, direcaoMaisProxima, maxPixels = I
                 return atualizar(agora, velocidade);
         }
         anterior = agora;
-        if (modo === 'pose')
-            estado.quadro = quadros[0];
-        else if (modo === 'ultimo' && tempo >= duracao)
+        if (modo === 'ultimo' && tempo >= duracao)
             estado.quadro = quadros.at(-1);
         else
             estado.quadro = quadros[fins.findIndex(fim => tempo % duracao < fim)];

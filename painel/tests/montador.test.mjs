@@ -6,8 +6,8 @@ import {abrirPacote} from '../modulos/pacote.js';
 import {aparece, montar} from '../modulos/montador.js';
 import {arredondar, compor, transformar} from '../modulos/pixels.js';
 import {POSES} from '../modulos/ragnarok.js';
-import {intervalos} from '../modulos/relogio.js';
 import {vagaDeDesenho} from '../modulos/roupas.js';
+import {linhaAntiga} from '../ferramentas/regra_antiga.mjs';
 import {ACOES_CONFERIDAS, CASOS, assinatura, criarPacote} from './apoio/colecao.mjs';
 import {sha} from './apoio/arquivos.mjs';
 
@@ -26,12 +26,13 @@ test('esperados.json foi gerado da coleção atual', () => {
     assert.deepEqual(Object.keys(esperados.casos), Object.keys(CASOS));
 });
 
+// O montador em Python usa a regra de tempo antiga, e a comparação também. O tempo do painel tem teste em relogio.test.mjs.
 for (const [nome, caso] of Object.entries(CASOS))
     test(`igual ao montador em Python: ${nome}`, async () => {
         const personagem = await vestir(caso), linhas = [];
         for (const acao of ACOES_CONFERIDAS) {
             let k = 0;
-            for (const {imagem: im, origem, duracao, movimento} of montar(personagem, acao, pacote.unidadeMs))
+            for (const {imagem: im, origem, duracao, movimento} of montar(personagem, acao, null, pacote.unidadeMs, linhaAntiga))
                 linhas.push([acao, k++, movimento, duracao, im && [...origem, im.w, im.h, sha(im.px)]]);
         }
         assert.ok(linhas.length);
@@ -40,7 +41,7 @@ for (const [nome, caso] of Object.entries(CASOS))
 
 test('gesto que a base não tem é erro, não personagem vazio', async () => {
     const personagem = await vestir(CASOS['sem cabeça']);
-    assert.throws(() => [...montar(personagem, 104, 25)], /não tem este gesto/);
+    assert.throws(() => [...montar(personagem, 104, 'repetir', 25)], /não tem este gesto/);
 });
 
 test('o empate no arredondamento vai para o par', () => {
@@ -84,34 +85,6 @@ test('mistura de alfa, origem e recorte conferidos à mão', () => {
     assert.deepEqual([imagem.w, imagem.h, ...origem], [1, 1, -4, 6]);
     assert.deepEqual(compor([{imagem: nada, x: 0, y: 0}]), {imagem: null, origem: null});
     assert.deepEqual(compor([]), {imagem: null, origem: null});
-});
-
-const acao = (n, tempo) => ({tempo, movimentos: Array(n).fill(null)});
-const resumo = lista => lista.map(({ms, chapeus}) => [ms, Object.fromEntries(chapeus)]);
-
-test('relógio: razões 2 e 3 cortam em 1/3, 1/2 e 2/3 do tempo da cabeça', () => {
-    // Cabeça com 2 movimentos de 6 × 25 = 150 ms. No movimento 1, o de razão 2 mostra 2 e 3, e o de razão 3, de 3 a 5.
-    const quadros = intervalos({base: acao(2, 99), cabeca: acao(2, 6), chapeus: new Map([['alto', acao(4, 1)], ['meio', acao(6, 1)], ['baixo', acao(3, 1)]])}, 1, 25);
-    assert.deepEqual(resumo(quadros), [
-        [50, {alto: 2, meio: 3, baixo: 1}], [25, {alto: 2, meio: 4, baixo: 1}],
-        [25, {alto: 3, meio: 4, baixo: 1}], [50, {alto: 3, meio: 5, baixo: 1}]]);
-});
-
-test('relógio: sem subdivisão vale a base, e o tempo ausente ou zero tem regra própria', () => {
-    const so = tempo => intervalos({base: acao(1, tempo), chapeus: new Map([['alto', acao(5, 1)]])}, 0, 25);
-    assert.deepEqual(resumo(so(3)), [[75, {alto: 0}]], 'sem cabeça o chapéu não subdivide');
-    assert.equal(so(null)[0].ms, 100);
-    assert.equal(so(0)[0].ms, 1);
-    assert.equal(so(-2)[0].ms, 1);
-    assert.equal(so(.5)[0].ms, 12.5, 'a fração de milissegundo se conserva');
-});
-
-test('relógio: as partes somam o tempo e nenhum subquadro se perde, mesmo com razão alta', () => {
-    for (const razao of [2, 3, 7, 49, 53]) {
-        const quadros = intervalos({base: acao(1, 4), cabeca: acao(1, 4), chapeus: new Map([['alto', acao(razao, 1)]])}, 0, 25);
-        assert.deepEqual(quadros.map(q => q.chapeus.get('alto')), Array.from({length: razao}, (_, i) => i));
-        assert.ok(Math.abs(quadros.reduce((s, q) => s + q.ms, 0) - 100) < 1e-9);
-    }
 });
 
 test('aparece: basta uma pose com um pixel à vista, e só conta o que o palco mostra', async () => {

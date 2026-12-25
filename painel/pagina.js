@@ -149,7 +149,7 @@ function encenar(cena, convite) {
     habilitarComandos(true);
     const fonte = async (gesto, direcao) => {
         try {
-            return [...montar(personagem, indiceDaAcao(gesto, direcao), unidadeMs)].map(q => ({
+            return [...montar(personagem, indiceDaAcao(gesto, direcao), MODOS[gesto], unidadeMs)].map(q => ({
                 imagem: q.imagem && paraCanvas(q.imagem), origem: q.origem, duracao: q.duracao, movimento: q.movimento
             }));
         } catch (erro) {

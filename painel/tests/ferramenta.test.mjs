@@ -8,6 +8,7 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {abrirPacote} from '../modulos/pacote.js';
 import {montar} from '../modulos/montador.js';
+import {linhaAntiga} from '../ferramentas/regra_antiga.mjs';
 import {criarPacote} from './apoio/colecao.mjs';
 import {sha} from './apoio/arquivos.mjs';
 
@@ -19,7 +20,7 @@ async function comReferencias(casos, usar) {
         const blob = criarPacote(), pacote = await abrirPacote(blob);
         await writeFile(join(pasta, 'p.zip'), Buffer.from(await blob.arrayBuffer()));
         const personagem = {base: await pacote.peca('9001'), cabeca: await pacote.peca('9002'), chapeus: {alto: await pacote.peca('9003')}};
-        const linhas = personagem.base.acoes.flatMap((_, j) => [...montar(personagem, j, 25)].map((q, k) =>
+        const linhas = personagem.base.acoes.flatMap((_, j) => [...montar(personagem, j, null, 25, linhaAntiga)].map((q, k) =>
             [j, j >> 3, j % 8, k, q.movimento, q.duracao, ...q.origem, q.imagem.w, q.imagem.h, Number(q.invertido), sha(q.imagem.px)].join()));
         for (const [caso, mudar = l => l] of casos) {
             await writeFile(join(pasta, `${caso}-pecas.csv`), 'caso,id\n' + ['9001', '9002', '9003'].map(i => `${caso},${i}`).join('\n'));

@@ -1,4 +1,5 @@
-# Pacotes de peças e montagens são de cada pessoa e ficam fora do repositório público.
+# Pacotes de peças, montagens e personagens gerados são de cada pessoa e ficam fora do repositório público.
 *.zip
 *.montagem*.json
+*.mgp
 __pycache__/

@@ -7,7 +7,7 @@ export const DIRECOES = ['Sul', 'Sudoeste', 'Oeste', 'Noroeste', 'Norte', 'Norde
 
 // Na ordem dos grupos do ACT. O modo diz ao palco como a sequência toca:
 // olhar repete só a pose escolhida da cabeça, repetir não para, umaVez volta para parado,
-// pose mostra o primeiro quadro e ultimo segura o final.
+// pose deixa o corpo no primeiro movimento e ultimo segura o final.
 export const GESTOS = [
     {chave: 'parado', nome: 'Parado', modo: 'olhar'}, {chave: 'andar', nome: 'Andar', modo: 'repetir'},
     {chave: 'sentar', nome: 'Sentar', modo: 'olhar'}, {chave: 'pegar', nome: 'Pegar', modo: 'umaVez'},
@@ -21,9 +21,18 @@ export const MODOS = Object.fromEntries(GESTOS.map(g => [g.chave, g.modo]));
 
 export const indiceDaAcao = (gesto, direcao) => GESTOS.findIndex(g => g.chave === gesto) * 8 + direcao;
 
-// As ações que o palco toca e quantos movimentos de cada uma ele chega a mostrar, conforme o modo.
+// O que a placa guarda no arquivo do personagem: todos os gestos em todas as direções.
+export const GESTOS_DA_PLACA = GESTOS.flatMap(({chave, modo}, g) => DIRECOES.map((_, direcao) => ({nome: chave, direcao, acao: g * 8 + direcao, modo})));
+
+// Que gesto a placa mostra em cada momento, sempre de frente. O modo só aparece quando não é o do próprio gesto.
+export const MOMENTOS_DA_PLACA = {
+    parado: {gesto: 'parado'}, descanso: {gesto: 'sentar'}, ouvindo: {gesto: 'preparar'}, pensando: {gesto: 'conjurar', modo: 'repetir'},
+    respondendo: {gesto: 'andar'}, erro: {gesto: 'dano'}, desligando: {gesto: 'morrer'}, toque: {gesto: 'pegar'}, toqueDuplo: {gesto: 'ataque1'}
+};
+
+// As ações que o palco toca, o modo e quantos movimentos de cada uma ele chega a mostrar.
 export const POSES = GESTOS.flatMap(({modo}, g) => DIRECOES.map((_, d) =>
-    ({acao: g * 8 + d, movimentos: modo === 'olhar' ? 3 : modo === 'pose' ? 1 : Infinity})));
+    ({acao: g * 8 + d, modo, movimentos: modo === 'olhar' ? 3 : modo === 'pose' ? 1 : Infinity})));
 
 export function direcaoMaisProxima(dx, dy) {
     // Y cresce para baixo.

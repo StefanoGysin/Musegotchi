@@ -2,6 +2,8 @@
 // Uso: node painel/ferramentas/conferir_referencias.mjs <pacote.zip> <pasta com *-montagem.csv e *-pecas.csv>
 // A verificação do projeto exige os dois personagens inteiros. Com --avulsa, confere o que houver na pasta,
 // e o resultado não vale como verificação. Só lê. Sai com erro se houver divergência ou se faltar algo.
+// As referências foram feitas com a regra de tempo antiga, e a montagem é comparada com ela. O tempo que o painel usa
+// é o de modulos/relogio.js, que tem teste próprio.
 import {createHash} from 'node:crypto';
 import {openAsBlob} from 'node:fs';
 import {readFile, readdir} from 'node:fs/promises';
@@ -9,6 +11,7 @@ import {join} from 'node:path';
 import {abrirPacote} from '../modulos/pacote.js';
 import {montar} from '../modulos/montador.js';
 import {problemas, vagaDeDesenho} from '../modulos/roupas.js';
+import {linhaAntiga} from './regra_antiga.mjs';
 
 const EXIGIDOS = {simples: 456, dificil: 848}; // quadros de cada personagem
 const COLUNAS = ['act', 'grupo', 'direcao', 'quadro', 'movimento', 'ms', 'x', 'y', 'w', 'h', 'invertido', 'sha256_rgba'];
@@ -44,7 +47,7 @@ async function conferir(pacote, pasta, caso) {
     let quadros = 0;
     for (let acao = 0; acao < personagem.base.acoes.length; acao++) {
         let k = 0;
-        for (const q of montar(personagem, acao, pacote.unidadeMs)) {
+        for (const q of montar(personagem, acao, null, pacote.unidadeMs, linhaAntiga)) {
             const {w, h, px} = q.imagem ?? {w: 0, h: 0, px: new Uint8Array()};
             const real = [acao, Math.floor(acao / 8), acao % 8, k++, q.movimento, q.duracao, ...q.origem ?? [NaN, NaN], w, h,
                 Number(q.invertido), createHash('sha256').update(px).digest('hex')];

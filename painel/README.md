@@ -38,8 +38,20 @@ quadro das peças que aparecem na lista. Confere CRC, SHA-256, ficha contra índ
 estrutura dos PNGs, paleta e transparência. Se algo não bate, o pacote ou a peça é recusado com o
 motivo.
 
-Os pacotes não fazem parte deste repositório. O `.gitignore` desta pasta segura os ZIPs e as
-montagens exportadas.
+Os pacotes não fazem parte deste repositório. O `.gitignore` desta pasta segura os ZIPs, as
+montagens exportadas e os personagens gerados.
+
+## Como gerar o personagem da placa
+
+A página ainda não faz isso. Exporte a montagem por ela e, na raiz do repositório, rode:
+
+    node painel/ferramentas/gerar_personagem.mjs <pacote.zip> <montagem.json> <saida.mgp>
+
+O comando leva os 13 gestos nas 8 direções, em 2×, com o nome da montagem. `--nome` e
+`--ampliacao` mudam os dois últimos. Na placa, o personagem se senta depois de 15 segundos sem
+conversa nem toque. Antes de gravar o arquivo, ele remonta cada quadro e compara
+com o do palco: se algum não bater, não grava nada. O formato e como pôr o arquivo na placa estão
+em `esp32/components/personagem/README.md`.
 
 ## Como testar
 
@@ -49,6 +61,15 @@ Precisa do Node 22 e, para testar o servidor, do Python. Na raiz do repositório
 
 Os testes usam uma coleção inventada. Os quadros esperados vêm do montador em Python do
 ro-sprites. Se a coleção mudar, refaça com `python -I -B painel/tests/gerar_esperados.py <ro-sprites>`.
+
+Se a coleção ou o arquivo da placa mudar, refaça também a amostra que o teste do firmware abre:
+
+    node painel/tests/apoio/amostra.mjs esp32/tests/vectors/personagem
+
+Os quadros do ro-sprites, tanto os esperados nos testes quanto os de referência, foram montados com uma
+regra de tempo antiga, que deixava os chapéus rápidos demais. Ela só existe em
+`ferramentas/regra_antiga.mjs`, para essas comparações continuarem conferindo a montagem. O tempo que o
+painel usa tem teste próprio, em `tests/relogio.test.mjs`.
 
 Ao mexer no montador ou no leitor de pacotes, refaça também os quadros de referência:
 
@@ -66,8 +87,11 @@ confere o que houver na pasta, mas isso não vale como verificação.
 - `modulos/zip.js`, `png.js` e `pacote.js`: leitura e conferência do pacote.
 - `modulos/limites.js`: os tetos de tamanho e de trabalho, com os maiores valores reais.
 - `modulos/montador.js` e `pixels.js`: montagem dos quadros, só com cálculo.
-- `modulos/relogio.js`: a regra de tempo, inclusive a dos chapéus animados.
-- `modulos/ragnarok.js` e `roupas.js`: gestos, direções, vagas e conflitos.
+- `modulos/relogio.js`: a regra de tempo, inclusive a dos chapéus animados. O palco e o arquivo da
+  placa usam a mesma.
+- `modulos/ragnarok.js` e `roupas.js`: gestos, direções, vagas, conflitos e o gesto de cada
+  momento da placa.
+- `modulos/placa.js`: o arquivo de personagem da placa, só com cálculo.
 - `modulos/palco.js`: a cena, sem saber de onde vêm as peças.
 - `modulos/personagens.js`: personagens salvos e montagens em arquivo.
 - `modulos/rascunho.js`: a montagem da tela, que volta depois de recarregar.
@@ -80,5 +104,8 @@ confere o que houver na pasta, mas isso não vale como verificação.
 - Não monta capa, arma nem escudo.
 - Não abre ZIP64: o pacote pode ter até 65.534 arquivos.
 - Peça ou gesto que passe dos tetos de `modulos/limites.js` é recusado com o número da peça.
-- O tempo dos chapéus com mais quadros que a cabeça é uma dedução, ainda sem confirmação no jogo.
+- O tempo dos chapéus com mais quadros que a cabeça segue a regra de um cliente aberto que documenta o
+  original e o tempo declarado em cada peça. Não foi conferido diretamente no jogo.
+- Num gesto que se repete, o corpo e os chapéus precisam voltar juntos ao começo. Quando isso pediria mais
+  de 500 quadros, o ciclo é cortado onde o corpo fecha, e um chapéu pode dar um pequeno salto.
 - Lembrar o último pacote só funciona no Chrome e no Edge.
