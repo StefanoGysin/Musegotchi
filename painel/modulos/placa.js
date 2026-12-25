@@ -5,7 +5,9 @@ import {desenharClipes, montar, planejarNoTeto} from './montador.js';
 import {compor} from './pixels.js';
 import {crc32} from './zip.js';
 
-const ASSINATURA = 'MGPC', VERSAO = 1, CABECALHO = 256;
+const ASSINATURA = 'MGPC', VERSAO = 1;
+// O começo do arquivo, que a placa confere antes de aceitar o resto.
+export const CABECALHO = 256;
 const BYTES_DO_NOME = 47, BYTES_DO_GESTO = 15, CORES_DA_PALETA = 256;
 // Até este lado, a contagem de trechos de uma linha cabe num byte. É mais que o dobro do que a tela mostra em 2x.
 const LADO_DA_IMAGEM = 510;
@@ -281,6 +283,9 @@ function escrever({nome, ampliacao, descansoS, caixa, imagens, paletas, quadros,
     v.setUint32(CABECALHO - 4, crc32(bytes.subarray(0, CABECALHO - 4)), true);
     return bytes;
 }
+
+// O nome como ficou no arquivo, que pode ter sido cortado para caber.
+export const nomeNoArquivo = bytes => new TextDecoder().decode(bytes.subarray(16, 16 + BYTES_DO_NOME + 1)).replace(/\0.*$/s, '');
 
 // Abre um arquivo pronto. Serve para conferir o que foi gerado: a leitura que protege a placa é a dela.
 export function lerArquivo(bytes) {

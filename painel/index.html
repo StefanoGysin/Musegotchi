@@ -60,6 +60,15 @@
       <label>Nome<input id="nome" type="text" maxlength="60" autocomplete="off"></label>
       <button id="botaoSalvar" type="submit" class="principal" disabled>Salvar</button>
     </form>
+    <div class="titulo"><h2>Placa</h2><button id="conectar" type="button">Conectar</button></div>
+    <p id="estadoDaPlaca" role="status"></p>
+    <div id="envio" hidden>
+      <p id="textoDoEnvio"></p>
+      <progress id="progresso" max="100" value="0" aria-labelledby="textoDoEnvio"></progress>
+      <button id="cancelarEnvio" type="button">Cancelar envio</button>
+    </div>
+    <button id="enviar" type="button" class="principal" hidden>Enviar para a placa</button>
+    <ul id="naPlaca"></ul>
     <div class="titulo"><h2>Salvos</h2><button id="importar" type="button">Importar montagem</button>
       <input id="arquivoDaMontagem" type="file" accept=".json" multiple hidden></div>
     <ul id="salvos"></ul>
