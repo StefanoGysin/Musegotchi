@@ -1,7 +1,7 @@
 # Personagem
 
 Mostra um personagem animado no lugar do rosto do Muse, na tela inicial da 1.75C. Os personagens ficam na flash da
-placa. Quem os monta e gera os arquivos é o painel (`painel/`).
+placa. Quem os monta, gera os arquivos e envia pelo cabo USB é o painel (`painel/`).
 
 ## O arquivo do personagem (`.mgp`)
 
@@ -58,28 +58,68 @@ O que não serve é recusado com o motivo.
 ## A guarda
 
 Os personagens ficam na flash de `0x1000000` a `0x1FFFFFF`, os 16 MB de cima da 1.75C, fora da tabela de partições. O
-firmware só lê essa faixa. No boot, se a flash for menor ou se alguma partição entrar na faixa, a guarda é desativada, com
+componente lê, grava e apaga só nessa faixa. No boot, se a flash for menor ou se alguma partição entrar na faixa, a guarda é desativada, com
 o motivo no log.
 
 - A faixa tem 256 blocos de 64 KB. Cada arquivo começa num bloco e ocupa os seguintes, sem buracos. Cabem até 64
   personagens.
 - Não há índice. No boot, o firmware lê o começo de cada bloco e guarda na lista os que têm um cabeçalho inteiro.
-- O cabeçalho cabe em uma página da flash. Quem gravar pela placa grava o cabeçalho por último, e quem apagar o apaga
-  primeiro: uma gravação interrompida não vira personagem e não estraga os outros.
+- O cabeçalho cabe em uma página da flash. Ele é gravado por último, e apagar é apagar só ele: uma gravação interrompida
+  não vira personagem e não estraga os outros. O resto do conteúdo fica na flash até outro arquivo ocupar o lugar.
 - Um cabeçalho dentro de outro arquivo quer dizer que o de fora foi sobrescrito. Ele é recusado, e o novo vale.
 - Depois de carregar o escolhido, o firmware confere aos poucos o CRC dos outros. O que tem defeito sai da lista, com o
-  motivo no log.
+  motivo no log. Ele continua ocupando o lugar até ser apagado, e o painel o mostra como defeituoso.
 - A escolha fica na nvs, no espaço `personagem`, chave `escolha`: o endereço e o nome. Se o arquivo mudou de lugar, vale o
   nome. Se sumiu, entra o primeiro que servir.
 - Quando a placa é pareada com outra conta, os personagens ficam. A escolha é apagada com os outros ajustes, e volta o
   primeiro.
 
-Para gravar pelo computador, use um endereço múltiplo de `0x10000` dentro da faixa e que não caia em outro arquivo, de
+O caminho normal é o painel. Para gravar com o esptool, com a placa parada, use um endereço múltiplo de `0x10000` dentro da faixa e que não caia em outro arquivo, de
 dentro do ambiente do ESP-IDF:
 
     python -m esptool --chip esp32s3 -p COM3 -b 460800 --after watchdog-reset write-flash 0x1000000 personagem.mgp
 
 Para retirar, apague os blocos que ele ocupa: `erase-region <endereço> <blocos × 0x10000>`.
+
+## O envio pelo cabo
+
+O painel conversa pelo console da USB, com linhas de texto. Pelo Bluetooth estes comandos não existem. Cada pedido leva um
+número, que volta na resposta, e ela começa com `@pers` para não se confundir com o log:
+
+    >pers 7 lista
+    @pers 7 {"protocolo":1,"firmware":"1.0.0","bloco":65536,"blocos":256,"livres":237,"maior":237,"tela":17039360,"quantos":1}
+    @pers 7 {"i":0,"onde":17039360,"bytes":662287,"serve":true,"nome":"Um9iw7Q="}
+
+| Comando | O que faz | Resposta |
+|---|---|---|
+| `lista` | mostra a guarda, uma linha geral e uma por personagem, com o nome em base64 | acima |
+| `comecar <0 ou 1> <dados>` | recebe o cabeçalho e reserva o lugar. 1 autoriza substituir os de mesmo nome | `onde` e `recebido` |
+| `pedaco <posição> <crc> <dados>` | grava até 720 bytes. O CRC-32 é só deles, em hexadecimal | `recebido`, a posição do próximo |
+| `terminar <onde>` | confere tudo, grava o cabeçalho e põe na tela | `onde` |
+| `cancelar` | desfaz o envio em andamento | vazia |
+| `mostrar <onde>` | põe na tela | `onde` |
+| `apagar <onde>` | retira. Se era o da tela, entra o seguinte ou o rosto do Muse | `onde` |
+
+Regras:
+
+- **Um pedido por vez.** Depois de cada um, espere a resposta. Se ela não vier, repita com o mesmo número: nenhum pedido
+  repetido estraga nada. Uma linha tem no máximo 1.023 letras.
+- **Dados.** São base64 com oito letras trocadas: `a d m p s u w z` viram `! # $ % & * - .`, nesta ordem. Fora de um comando,
+  o console da Meta trata essas letras como teclas, e `d` abre o microfone. Se o começo de uma linha se perder, o resto não
+  aperta nada.
+- **Pausa.** Com o Muse fora do repouso, a resposta é `{"pausa":true}`, e nada é gravado nem apagado. Repita até passar. Só o
+  fim do envio, de menos de meio segundo, não é interrompido depois de começar.
+- **Erros.** Vêm em `erro`: `existe`, `espaco`, `grande`, `ordem`, `pedaco`, `recusado` (com `motivo`), `flash`, `sem_envio`,
+  `nao_achei`, `guarda`, `comando` ou `ocupada`. Em `ordem` e `pedaco`, `recebido` diz de onde continuar.
+- **Lugar.** Quem escolhe é a placa: o primeiro espaço seguido em que o arquivo cabe. Um endereço fora da faixa é recusado.
+- **Conferência.** No fim, o leitor confere o arquivo relido da flash. O cabeçalho só entra depois disso, e o antigo de mesmo
+  nome só sai depois do novo.
+- **Desistência.** Sem nenhum pedido por 30 segundos, a placa desfaz o envio.
+- **Memória.** O arquivo não é juntado na PSRAM: cada pedaço vai direto para a flash. No fim, o personagem da tela é solto antes
+  de o novo carregar. Um que não deixaria 1,2 MB livre é recusado logo no `comecar`.
+
+Medido na 1.75C em 25/12/2026, com o personagem animando: apagar um bloco leva 0,11 s e gravar um pedaço, 1,5 ms. Isso não parou
+nenhum dos núcleos nem atrasou quadros, porque o código roda da PSRAM. Um arquivo de 662 KB chega em 8 a 10 segundos.
 
 ## Na tela
 
@@ -90,24 +130,30 @@ os da Meta. Com o rosto do Muse escolhido, ou sem personagem que sirva, a tela f
   conversa nem toque, o descanso. O painel grava 15 segundos. Ele só aparece se a tela continuar acesa até lá.
 - **Toque.** Um toque responde na hora, e outro em até 0,4 s troca pelo gesto de toque duplo. Segurar abre a lista, que
   fecha sozinha se a conversa começar, se a página mudar ou depois de 20 s sem toque.
+- **Envio.** Enquanto um personagem chega pelo cabo, uma seta e a porcentagem aparecem embaixo, à esquerda. Na pausa, a seta
+  vira o sinal de pausa. A lista aberta se refaz quando algum entra ou sai.
 - **Memória.** Só o escolhido fica na PSRAM, e o anterior é solto antes. Ele só carrega se depois sobrar 1,2 MB, porque a
   conversa precisa disso. No boot, antes do Wi-Fi, a conta reserva mais 700 KB.
 - **Tempo.** Uma tarefa de prioridade baixa monta os quadros adiantados, e só o que mudou é redesenhado, na hora do quadro.
   Se faltar processador, o personagem pula quadros. Fora da vista ou com a tela apagada, ele para.
 
 O componente liga por padrão só na 1.75C (`CONFIG_PERSONAGEM`). Nos arquivos da Meta, ele entra em três pontos de
-`muse_ui.c` e numa linha do `CMakeLists.txt` do `muse`. O desenho supõe uma tela RGB565 com os bytes trocados, com toque:
+`muse_ui.c`, em dois de `muse_input.c`, para os comandos do cabo, e numa linha do `CMakeLists.txt` do `muse`. O desenho supõe uma tela RGB565 com os bytes trocados, com toque:
 levar para outra placa pede mudar `personagem.c`. O formato e a guarda não dependem da tela.
 
 | Arquivo | O que faz |
 |---|---|
 | `personagem_formato.c` | confere e monta, em C puro |
-| `personagem_guarda.c` | acha e lê os arquivos na flash e lembra a escolha |
+| `personagem_envio.c` | escolhe o lugar, ordena os pedaços e desiste do envio parado, em C puro |
+| `personagem_guarda.c` | acha, lê, grava e apaga os arquivos na flash e lembra a escolha |
+| `personagem_cabo.c` | entende os comandos do painel e responde |
 | `personagem.c` | carrega, decide o gesto, põe na tela e atende o toque |
 | `personagem_lista.c` | a lista para trocar |
 | `personagem_medida.c` | quadros no tempo, processador e memória no log, só com `CONFIG_MUSE_PERF` |
 
 ## Como testar
+
+O envio tem teste de host, `esp32/tests/test_personagem_envio.py`, contra uma flash de mentira que falha em cada operação.
 
 O leitor tem teste de host, `esp32/tests/test_personagem_formato.py`, que abre a amostra de
 `esp32/tests/vectors/personagem/`. A amostra é de um personagem inventado, gerada pelo painel com

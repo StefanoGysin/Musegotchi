@@ -2,10 +2,10 @@
 
 Um bichinho virtual por cima do firmware de gadgets do Muse.
 
-O projeto está no começo. Um painel, em `painel/`, monta personagens no navegador e gera o
-arquivo de cada um. Na placa, o componente `esp32/components/personagem/` guarda vários e
-mostra o escolhido no lugar do rosto do Muse, reagindo à conversa e ao toque. Por enquanto,
-os arquivos são gravados na placa por comando. O resto do código é o do SDK da Meta.
+O projeto está no começo. Um painel, em `painel/`, monta personagens no navegador e envia
+cada um pra placa pelo cabo USB. Na placa, o componente `esp32/components/personagem/` guarda
+vários e mostra o escolhido no lugar do rosto do Muse, reagindo à conversa e ao toque. O
+resto do código é o do SDK da Meta.
 
 ## Placa
 
