@@ -8,6 +8,8 @@
 // diretamente no jogo.
 
 const TEMPO_AUSENTE = 4;
+// Quanto dura uma pose parada num momento curto da placa, em microssegundos.
+const TEMPO_DA_POSE = 1_000_000;
 
 // O tempo vira microssegundo inteiro, para os ciclos fecharem sem sobra de arredondamento.
 const emMicros = ms => Math.round(ms * 1000);
@@ -52,6 +54,7 @@ function fimDoCiclo(corpo, animados, passos, maximo) {
 // base e cabeca são ações {tempo, movimentos}, e chapeus é um Map de vaga para ação. cabeca pode faltar.
 // modo é o de GESTOS, em ragnarok.js. umaVez e ultimo vão do começo ao fim do corpo. repetir devolve um ciclo que se
 // emenda. olhar devolve um ciclo para cada movimento do corpo, que fica parado nele, e pose, só o do primeiro.
+// posar fica 1 segundo no primeiro movimento e acaba, sem precisar fechar ciclo nenhum.
 // maximo é o teto de quadros do gesto. Só passa dele o que toca uma vez e o corpo que já passa sozinho.
 // Devolve [{ms, movimento, chapeus: Map de vaga para índice}]. A peça sem o movimento fica por conta de quem monta.
 export function linhaDoTempo({base, cabeca, chapeus}, modo, unidadeMs, maximo = 10_000) {
@@ -73,6 +76,8 @@ export function linhaDoTempo({base, cabeca, chapeus}, modo, unidadeMs, maximo = 
         return {ms: ((todos[i + 1] ?? fim) - t) / 1000, movimento, chapeus: indices};
     });
 
+    if (modo === 'posar')
+        return trecho(TEMPO_DA_POSE, passos.length ? passos : [TEMPO_DA_POSE], () => 0);
     if (modo === 'olhar' || modo === 'pose') {
         const poses = modo === 'pose' ? 1 : movimentos;
         const fim = passos.length ? fimDoCiclo(0, [...animados.values()], passos, Math.floor(maximo / poses)) : corpo;

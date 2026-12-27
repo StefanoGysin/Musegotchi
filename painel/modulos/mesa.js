@@ -1,17 +1,18 @@
 // A mesa de montagem: guarda o que está em uso e decide o que cada ação muda. Não toca na página.
 //
 // Duas regras valem para tudo aqui:
-// - peças, nome, personagem em cena e permissão de salvar mudam juntos, num estado só, ou não mudam;
+// - peças, nome, escolhas para a placa, personagem em cena e permissão de salvar mudam juntos, num estado só, ou não mudam;
 // - vale a última escolha da pessoa, contada pela ordem dos cliques, não pela ordem em que as leituras terminam.
 //
 // invariante (garantido por uso.test.mjs e mesa.test.mjs): só um personagem inteiro em cena pode ser salvo ou virar rascunho.
 import {ErroDoPacote} from './zip.js';
-import {ErroDeMontagem, criarMontagem, descrever, lerMontagem, marcarPecas, resolver, textoDeExportacao} from './personagens.js';
+import {PADRAO, comGesto} from './escolhas.js';
+import {ErroDeMontagem, abrirMontagem, criarMontagem, descrever, marcarPecas, resolver, textoDeExportacao} from './personagens.js';
 import {VAZIA, despir, vagaDeDesenho, vestir} from './roupas.js';
 
 const MAX_IMPORTACAO = 2 ** 20;
 
-// O estado é {pacote, selecao, nome, aberto, situacao, personagem}. situacao é:
+// O estado é {pacote, selecao, nome, aberto, escolhas, situacao, personagem}. escolhas é de escolhas.js. situacao é:
 // vazia, sem peças; pendente, abrindo as peças; pronta, em cena; recusada, alguma peça não abriu ou nada aparece.
 export const podeSalvar = ({situacao, selecao}) => situacao === 'pronta' && Boolean(selecao.base);
 
@@ -20,9 +21,13 @@ const lista = (ids, entradas) => ids.map(id => `#${id} · ${entradas.get(id).nom
 
 // tela traz preparar(novo, antigo), que monta o que vai mostrar e devolve uma função que só o coloca no lugar,
 // abrindo(nome ou null), salvos(), dizer(texto), erro(erro), perguntar(texto, botao, valor) e baixar(nome, texto).
-// aparece(personagem, pacote) diz se ele tem ao menos uma pose que o palco mostra.
-export function criarMesa({abrirPacote, armario, rascunho, aparece, tela}) {
-    let estado = {pacote: null, selecao: VAZIA, nome: '', aberto: null, situacao: 'vazia', personagem: null};
+// aparece(personagem, pacote) diz se ele tem ao menos uma pose que o palco mostra. semImagem(personagem, pacote, momentos) diz
+// quais dos momentos com gesto trocado perderam a imagem, como [{momento, frase}].
+export function criarMesa({abrirPacote, armario, rascunho, aparece, semImagem = () => [], tela: pagina}) {
+    let estado = {pacote: null, selecao: VAZIA, nome: '', aberto: null, escolhas: PADRAO, situacao: 'vazia', personagem: null};
+    // O que a página diz agora. Um aviso que chega no fim da mesma ação entra depois dele, em vez de apagá-lo.
+    let dito = '';
+    const tela = {...pagina, dizer(texto) { dito = texto; pagina.dizer(texto); }};
     // esperando: a montagem da última vez não coube no pacote aberto e continua guardada.
     let esperando = false;
     // Cada ação recebe um número. ultima é a mais recente que escolhe pacote ou personagem. cena é a que está na tela.
@@ -51,7 +56,7 @@ export function criarMesa({abrirPacote, armario, rascunho, aparece, tela}) {
 
     function anotar() {
         if (estado.pacote && !esperando && (estado.situacao === 'pronta' || estado.situacao === 'vazia'))
-            rascunho.anotar({nome: estado.nome, aberto: estado.aberto, pecas: marcarPecas(estado.selecao, estado.pacote.entradas)});
+            rascunho.anotar({nome: estado.nome, aberto: estado.aberto, pecas: marcarPecas(estado.selecao, estado.pacote.entradas), escolhas: estado.escolhas});
     }
 
     async function reunir(pacote, {base, cabeca, chapeus}) {
@@ -84,7 +89,12 @@ export function criarMesa({abrirPacote, armario, rascunho, aparece, tela}) {
             if (selecao.base && !aparece(personagem, pacote))
                 throw new ErroDoPacote(`Peça ${pecasDa(selecao).join(', ')}: nenhum gesto aparece no palco, e assim não dá para salvar.` +
                     (pecasDa(selecao).length > 1 ? ' Troque ou tire uma delas.' : ' Escolha outra.'));
-            avancar({situacao: 'pronta', personagem});
+            // Um gesto escolhido que este personagem não tem volta ao padrão do momento.
+            const perdidos = selecao.base ? semImagem(personagem, pacote, estado.escolhas.momentos) : [];
+            const escolhas = perdidos.reduce((e, {momento}) => comGesto(e, momento, undefined), estado.escolhas);
+            avancar({situacao: 'pronta', personagem, escolhas});
+            if (perdidos.length)
+                tela.dizer([dito, ...perdidos.map(p => p.frase)].filter(Boolean).join(' '));
             return concluir();
         }).catch(erro => {
             if (meu === lance) {
@@ -122,14 +132,14 @@ export function criarMesa({abrirPacote, armario, rascunho, aparece, tela}) {
         }
         novo.nome = arquivo.name;
         // O rascunho volta inteiro, com nome e peças, ou espera inteiro pelo pacote certo.
-        let volta = {selecao: VAZIA, nome: estado.nome, aberto: null}, aviso = '', guardado = null, espera = false;
+        let volta = {selecao: VAZIA, nome: estado.nome, aberto: null, escolhas: PADRAO}, aviso = '', guardado = null, espera = false;
         try {
             guardado = rascunho.ler();
             if (guardado) {
                 const {selecao, mudadas} = resolver(guardado.pecas, novo.entradas);
-                volta = {selecao, nome: guardado.nome, aberto: guardado.aberto && armario.ler(guardado.aberto) ? guardado.aberto : null};
-                if (mudadas.length)
-                    aviso = `A montagem voltou, mas ${mudadas.map(id => '#' + id).join(', ')} mudou no pacote. Confira o desenho.`;
+                volta = {selecao, nome: guardado.nome, aberto: guardado.aberto && armario.ler(guardado.aberto) ? guardado.aberto : null, escolhas: guardado.escolhas};
+                aviso = [mudadas.length ? `A montagem voltou, mas ${mudadas.map(id => '#' + id).join(', ')} mudou no pacote. Confira o desenho.` : '',
+                    guardado.aviso].filter(Boolean).join(' ');
             }
         } catch (erro) {
             volta.nome = '';
@@ -148,14 +158,15 @@ export function criarMesa({abrirPacote, armario, rascunho, aparece, tela}) {
         return true;
     }
 
-    // Leva um personagem salvo para a tela. Quem chama já conferiu a vez.
-    function mostrar(n, registro) {
+    // Leva um personagem salvo para a tela. Quem chama já conferiu a vez. aviso é o da leitura das escolhas dele.
+    function mostrar(n, registro, aviso = registro.aviso) {
         try {
             if (!registro.montagem)
                 throw new ErroDeMontagem(registro.erro);
             const {selecao, mudadas} = resolver(registro.montagem, estado.pacote.entradas);
-            tela.dizer(mudadas.length ? `Abri “${registro.nome}”, mas ${mudadas.map(id => '#' + id).join(', ')} mudou no pacote desde que você salvou. Confira o desenho.` : '');
-            return propor(n, {selecao, nome: nomeVigente(n, registro.nome), aberto: registro.chave});
+            tela.dizer([mudadas.length ? `Abri “${registro.nome}”, mas ${mudadas.map(id => '#' + id).join(', ')} mudou no pacote desde que você salvou. Confira o desenho.` : '',
+                aviso].filter(Boolean).join(' '));
+            return propor(n, {selecao, nome: nomeVigente(n, registro.nome), aberto: registro.chave, escolhas: registro.escolhas});
         } catch (erro) {
             tela.erro(new ErroDeMontagem(`Não abri “${registro.nome}”. ${erro.message} Ele continua salvo.`));
             return Promise.resolve(false);
@@ -205,11 +216,19 @@ export function criarMesa({abrirPacote, armario, rascunho, aparece, tela}) {
             estado = {...estado, nome};
             anotar();
         },
+        // Troca as escolhas para a placa do personagem em cena. Não salva nem envia nada.
+        escolher(escolhas) {
+            if (!podeSalvar(estado))
+                return;
+            numero++;
+            avancar({escolhas});
+            anotar();
+        },
         salvar: () => comSalvos(async () => {
             numero++;
             if (!podeSalvar(estado))
                 throw new ErroDeMontagem('Só dá para salvar um personagem que está em cena.');
-            const salvo = estado, montagem = criarMontagem(salvo.nome, salvo.selecao, salvo.pacote.entradas);
+            const salvo = estado, montagem = criarMontagem(salvo.nome, salvo.selecao, salvo.pacote.entradas, salvo.escolhas);
             let registro = armario.comNome(montagem.nome);
             if (!registro) {
                 registro = await armario.criar(montagem);
@@ -234,7 +253,7 @@ export function criarMesa({abrirPacote, armario, rascunho, aparece, tela}) {
             if (nome === null)
                 return;
             const n = numero, novo = await armario.renomear(registro, nome);
-            tela.dizer('');
+            tela.dizer(registro.aviso);
             if (estado.aberto === chave) {
                 avancar({nome: nomeVigente(n, novo.nome)});
                 anotar();
@@ -257,10 +276,13 @@ export function criarMesa({abrirPacote, armario, rascunho, aparece, tela}) {
                 tela.baixar(registro.nome.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-') + '.montagem.json', textoDeExportacao(registro.montagem));
         }),
         async importar(arquivos) {
-            const n = ++numero, feitos = [], falhas = [];
+            const n = ++numero, feitos = [], falhas = [], avisos = [];
             for (const arquivo of arquivos) {
                 try {
-                    feitos.push(await armario.importar(lerMontagem(await arquivo.slice(0, MAX_IMPORTACAO).text())));
+                    const {montagem, aviso} = abrirMontagem(await arquivo.slice(0, MAX_IMPORTACAO).text());
+                    feitos.push(await armario.importar(montagem));
+                    if (aviso)
+                        avisos.push(aviso);
                 } catch (erro) {
                     falhas.push(`“${arquivo.name}”: ${erro.message}`);
                 }
@@ -269,8 +291,8 @@ export function criarMesa({abrirPacote, armario, rascunho, aparece, tela}) {
             // Um pacote pedido antes da importação abre primeiro. A importação só ocupa a tela se for a última escolha.
             await abertura;
             if (feitos.length === 1 && !falhas.length && estado.pacote && n === numero)
-                return mostrar(n, feitos[0]);
-            const texto = [feitos.length ? `Importei ${feitos.map(f => `“${f.nome}”`).join(', ')}.` : '', falhas.length ? `Não importei ${falhas.join(' ')}` : ''].filter(Boolean).join(' ');
+                return mostrar(n, feitos[0], avisos[0]);
+            const texto = [feitos.length ? `Importei ${feitos.map(f => `“${f.nome}”`).join(', ')}.` : '', falhas.length ? `Não importei ${falhas.join(' ')}` : '', ...new Set(avisos)].filter(Boolean).join(' ');
             if (falhas.length)
                 tela.erro(new ErroDeMontagem(texto));
             else

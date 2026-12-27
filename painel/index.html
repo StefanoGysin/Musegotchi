@@ -60,6 +60,20 @@
       <label>Nome<input id="nome" type="text" maxlength="60" autocomplete="off"></label>
       <button id="botaoSalvar" type="submit" class="principal" disabled>Salvar</button>
     </form>
+    <div id="ajustes" hidden>
+      <div class="titulo"><h2>Na placa</h2><button id="voltarAoPadrao" type="button">Voltar ao padrão</button></div>
+      <canvas id="previa" width="466" height="466" role="img" aria-label="Prévia da tela da placa"></canvas>
+      <label for="tamanho">Tamanho <output id="valorDoTamanho" for="tamanho"></output></label>
+      <input id="tamanho" type="range" step="1" list="marcasDoTamanho" aria-describedby="avisosDaPrevia">
+      <datalist id="marcasDoTamanho"></datalist>
+      <div id="inteiros" aria-hidden="true"></div>
+      <ul id="avisosDaPrevia" role="status"></ul>
+      <h3>Gesto de cada momento</h3>
+      <ul id="momentos"></ul>
+      <label>Descansar depois de<select id="descanso" aria-describedby="ajudaDoDescanso"></select></label>
+      <p id="ajudaDoDescanso">Sem conversa nem toque. Se a tela da placa apagar antes, o descanso não aparece.</p>
+      <p id="lembrete" role="status" hidden></p>
+    </div>
     <div class="titulo"><h2>Placa</h2><button id="conectar" type="button">Conectar</button></div>
     <p id="estadoDaPlaca" role="status"></p>
     <div id="envio" hidden>

@@ -4,7 +4,7 @@
 // Mudou a coleção ou o formato, refaça na raiz do repositório com: node painel/tests/apoio/amostra.mjs esp32/tests/vectors/personagem
 import {abrirPacote} from '../../modulos/pacote.js';
 import {gerarArquivo, lerArquivo} from '../../modulos/placa.js';
-import {GESTOS_DA_PLACA, MOMENTOS_DA_PLACA} from '../../modulos/ragnarok.js';
+import {GESTOS_DA_PLACA, momentosDaPlaca} from '../../modulos/ragnarok.js';
 import {MAIOR, MENOR, lugarNaTela, origemDe} from '../../modulos/tamanho.js';
 import {crc32} from '../../modulos/zip.js';
 import {criarPacote} from './colecao.mjs';
@@ -40,7 +40,7 @@ export function listarQuadros(arquivo) {
 export async function criarAmostra() {
     const pacote = await abrirPacote(criarPacote()), [base, cabeca, alto, meio, baixo] = await Promise.all(['9001', '9002', '9003', '9004', '9005'].map(id => pacote.peca(id)));
     const {bytes} = gerarArquivo({nome: 'Inventado é', personagem: {base, cabeca, chapeus: {alto, meio, baixo}}, unidadeMs: pacote.unidadeMs,
-        gestos, momentos: MOMENTOS_DA_PLACA});
+        gestos, momentos: momentosDaPlaca()});
     return {bytes, quadros: listarQuadros(lerArquivo(bytes))};
 }
 

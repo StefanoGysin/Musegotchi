@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {criarCena} from '../modulos/palco.js';
-import {GESTOS, MODOS, direcaoMaisProxima} from '../modulos/ragnarok.js';
+import {GESTOS, MODOS_DO_PALCO, direcaoMaisProxima} from '../modulos/ragnarok.js';
 
-const area = {esquerda: 0, direita: 100, topo: 0, fundo: 100}, regras = {modos: MODOS, direcaoMaisProxima};
+const area = {esquerda: 0, direita: 100, topo: 0, fundo: 100}, regras = {modos: MODOS_DO_PALCO, direcaoMaisProxima};
 const esperar = () => new Promise(r => setImmediate(r));
 // Três movimentos de 100 ms. A imagem diz de onde veio.
 const fonte = async (acao, direcao) => [0, 1, 2].map(movimento => ({imagem: `${acao}${direcao}.${movimento}`, origem: [0, 0], duracao: 100, movimento}));
@@ -102,4 +102,28 @@ test('as sequências guardadas respeitam o teto e a atual nunca sai', async () =
     assert.equal(pedidas, 3);
     await ver(0);
     assert.equal(pedidas, 4, 'a mais antiga saiu');
+});
+
+test('um momento da placa toca de frente, no modo dele, e o curto dá lugar ao gesto de parado dela', async () => {
+    const cena = await cenaPronta();
+    cena.virar(5);
+    cena.olhar(2);
+    await em(cena, 10, 0);
+    // Um gesto contínuo num momento curto dá uma volta, e o parado da placa, aqui Andar, fica marchando no lugar.
+    cena.demonstrar('preparar:umaVez', 'andar:repetir');
+    assert.deepEqual(await em(cena, 1000, 0, 250), ['preparar:umaVez0.0', 'preparar:umaVez0.2']);
+    cena.atualizar(1300, 100);
+    await esperar();
+    const antes = cena.estado.x;
+    assert.deepEqual(await em(cena, 1400, 0, 350), ['andar:repetir0.0', 'andar:repetir0.0']);
+    assert.equal(cena.estado.x, antes, 'marcha sem sair do lugar');
+    // Um gesto curto num momento longo se repete.
+    cena.demonstrar('pegar:repetir', 'andar:repetir');
+    assert.deepEqual(await em(cena, 3000, 0, 350), ['pegar:repetir0.0', 'pegar:repetir0.0']);
+    // Qualquer comando do palco volta ao normal, sem o parado da placa.
+    cena.demonstrar('dano:umaVez', 'andar:repetir');
+    cena.tocar('dano');
+    assert.deepEqual(await em(cena, 5000, 0), ['dano0.0']);
+    cena.atualizar(5300, 100);
+    assert.equal(cena.estado.acao, 'parado');
 });

@@ -118,6 +118,25 @@ kbd { border: 1px solid var(--linha); border-bottom-width: 2px; border-radius: .
 .salvo .acoes { margin-top: .35rem; gap: .3rem; }
 .salvo button { min-height: 2.1rem; padding: .1rem .55rem; font-size: .9rem; }
 
+#ajustes { display: grid; gap: .6rem; }
+#ajustes > .titulo button { min-height: 2.1rem; padding: .1rem .55rem; font-size: .9rem; }
+/* A tela da placa é redonda. O tamanho é metade do dela, para os pixels saírem parelhos. */
+#previa { width: min(100%, 233px); aspect-ratio: 1; justify-self: center; border-radius: 50%; background: #000; box-shadow: 0 0 0 5px var(--tinta); margin: .4rem; }
+#valorDoTamanho { color: var(--tinta); font-size: 1rem; }
+#ajustes label[for=tamanho] { display: flex; justify-content: space-between; align-items: baseline; }
+#tamanho { width: 100%; min-height: 1.75rem; padding: 0; border: 0; background: none; accent-color: var(--mar); cursor: pointer; }
+/* Os números ficam embaixo do centro da bolinha, que tem 16 pixels. */
+#inteiros { position: relative; height: 1.2rem; margin: -.5rem 8px 0; font-size: .85rem; color: var(--suave); }
+#inteiros span { position: absolute; transform: translateX(-50%); }
+#avisosDaPrevia { display: grid; gap: .2rem; font-size: .9rem; color: #7a4a00; }
+.momento { display: grid; grid-template-columns: 6.2rem 1fr auto; gap: .4rem; align-items: center; padding: .15rem 0; }
+.momento label { font-size: .9rem; color: var(--tinta); font-weight: 400; }
+.momento select { width: 100%; min-height: 2.1rem; padding: .1rem .3rem; font-size: .95rem; }
+.momento button { min-height: 2.1rem; padding: .1rem .55rem; font-size: .9rem; }
+.momento small { grid-column: 1 / -1; font-size: .85rem; color: #7a4a00; }
+#ajudaDoDescanso { font-size: .85rem; color: var(--suave); }
+#lembrete { padding: .5rem .75rem; background: #fff3c9; border-radius: .5rem; font-size: .9rem; overflow-wrap: anywhere; }
+
 #estadoDaPlaca { font-size: .9rem; color: var(--suave); }
 #envio { display: grid; gap: .4rem; justify-items: start; padding: .6rem .75rem; background: #dcf0f1; border-radius: .5rem; }
 #textoDoEnvio { font-size: .9rem; overflow-wrap: anywhere; }

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {abrirArmazens, acertarContador, criarTranca} from '../modulos/armazens.js';
+import {PADRAO} from '../modulos/escolhas.js';
 import {criarMesa, podeSalvar} from '../modulos/mesa.js';
 import {criarArmario, criarMontagem} from '../modulos/personagens.js';
 import {criarRascunho} from '../modulos/rascunho.js';
@@ -278,4 +279,68 @@ test('uma abertura que perdeu a vez para uma montagem importada não diz que abr
     await m.mesa.importar([arquivoCom('Bia', '2')]);
     assert.equal(await m.mesa.abrirArquivo({name: 'b.zip'}, n), false);
     assert.deepEqual([m.mesa.estado().pacote.nome, m.base()], ['a.zip', '2']);
+});
+
+// ---- As escolhas para a placa ----
+
+const GRANDE = {decimos: 30, momentos: {toque: 'andar'}, descansoS: 0};
+
+test('as escolhas acompanham o personagem ao salvar, abrir outro, trocar de peça e voltar', async () => {
+    const m = montar();
+    await m.abrir('a.zip');
+    m.mesa.escolher(GRANDE);
+    assert.deepEqual(m.mesa.estado().escolhas, PADRAO, 'sem personagem em cena não há o que escolher');
+    await m.mesa.vestir(entradas.get('1'));
+    m.mesa.digitar('Ana');
+    m.mesa.escolher(GRANDE);
+    assert.deepEqual(m.rascunho().escolhas, GRANDE);
+    await m.mesa.salvar();
+    await m.mesa.vestir(entradas.get('2'));
+    assert.deepEqual(m.mesa.estado().escolhas, GRANDE, 'trocar de peça não mexe nelas');
+    m.mesa.escolher(PADRAO);
+    m.mesa.digitar('Bia');
+    await m.mesa.salvar();
+    const [ana, bia] = m.armario.listar();
+    assert.deepEqual([ana.escolhas, bia.escolhas, 'placa' in bia.montagem], [GRANDE, PADRAO, false]);
+    await m.mesa.abrirSalvo(ana.chave, m.mesa.nova());
+    assert.deepEqual(m.mesa.estado().escolhas, GRANDE);
+    await m.mesa.abrirSalvo(bia.chave, m.mesa.nova());
+    assert.deepEqual(m.mesa.estado().escolhas, PADRAO);
+});
+
+test('salvar com outra escolha pede confirmação, e sem mudança nenhuma não pergunta', async () => {
+    const perguntas = [], m = montar({tela: {perguntar: async t => { perguntas.push(t); return true; }}});
+    await m.abrir('a.zip');
+    await m.mesa.vestir(entradas.get('1'));
+    m.mesa.digitar('Ana');
+    await m.mesa.salvar();
+    await m.mesa.salvar();
+    m.mesa.escolher(GRANDE);
+    m.mesa.escolher(PADRAO);
+    await m.mesa.salvar();
+    assert.deepEqual(perguntas, []);
+    m.mesa.escolher(GRANDE);
+    await m.mesa.salvar();
+    assert.equal(perguntas.length, 1);
+    assert.deepEqual(m.armario.listar()[0].escolhas, GRANDE);
+});
+
+test('o gesto que a peça nova não tem volta ao padrão, com aviso, e os outros ficam', async () => {
+    const m = montar({semImagem: ({base}, _, momentos) => base.id === '2' && momentos.toque === 'andar' ? [{momento: 'toque', frase: 'Toque voltou.'}] : []});
+    await m.abrir('a.zip');
+    await m.mesa.vestir(entradas.get('1'));
+    m.mesa.escolher({...GRANDE, momentos: {erro: 'andar', toque: 'andar'}});
+    await m.mesa.vestir(entradas.get('2'));
+    assert.deepEqual(m.mesa.estado().escolhas, {...GRANDE, momentos: {erro: 'andar'}});
+    assert.deepEqual(m.rascunho().escolhas, m.mesa.estado().escolhas);
+    assert.equal(m.feitos.at(-1), 'Toque voltou.');
+});
+
+test('uma escolha que o painel não conhece avisa e não impede de abrir nem de importar', async () => {
+    const m = montar();
+    await m.abrir('a.zip');
+    const texto = JSON.stringify({...criarMontagem('Ana', {base: '1', cabeca: null, chapeus: []}, entradas), placa: {tamanho: 99, descanso: 30}});
+    await m.mesa.importar([{name: 'ana.json', slice: () => ({text: async () => texto})}]);
+    assert.deepEqual([m.base(), m.mesa.estado().escolhas], ['1', {...PADRAO, descansoS: 30}]);
+    assert.match(m.feitos.at(-1), /Não reconheci o tamanho/);
 });

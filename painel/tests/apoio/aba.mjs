@@ -174,7 +174,7 @@ export async function abrirAba(navegador = criarNavegador(), {sessao = criarArma
     global.window = global;
     const palco = {abrirPalco(tela, fonte, opcoes) {
         const cena = {fonte, opcoes, tela, fechada: false, estado: {x: 0, y: 0, acao: 'parado', direcao: 0, olhar: 0, aviso: '', carregando: false, ...opcoes.inicial},
-            fechar() { this.fechada = true; }, tocar() {}, virar() {}, olhar() {}};
+            fechar() { this.fechada = true; }, tocar() {}, virar() {}, olhar() {}, demonstrar() {}};
         cenas.push(cena);
         return cena;
     }};

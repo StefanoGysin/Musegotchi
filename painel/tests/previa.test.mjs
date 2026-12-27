@@ -1,0 +1,88 @@
+// A prévia da tela da placa: o personagem no lugar que o arquivo manda, e os avisos de corte e de texto coberto.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {montar} from '../modulos/montador.js';
+import {abrirPacote} from '../modulos/pacote.js';
+import {gerarArquivo, lerArquivo, medirPersonagem, remontar} from '../modulos/placa.js';
+import {TEXTOS, conferirTela, pintarTela, silhueta} from '../modulos/previa.js';
+import {GESTOS_DA_PLACA, momentosDaPlaca} from '../modulos/ragnarok.js';
+import {LADO_DA_TELA, comecoDe, lugarNaTela, origemDe} from '../modulos/tamanho.js';
+import {criarPacote} from './apoio/colecao.mjs';
+
+const pacote = await abrirPacote(criarPacote()), [base, cabeca, alto, meio, baixo] = await Promise.all(['9001', '9002', '9003', '9004', '9005'].map(id => pacote.peca(id)));
+const personagem = {base, cabeca, chapeus: {alto, meio, baixo}}, dados = {personagem, unidadeMs: 25, gestos: GESTOS_DA_PLACA};
+const cheia = (w, h) => ({imagem: {w, h, px: new Uint8Array(w * h * 4).fill(255)}});
+// Um personagem quadrado de lado n, com o pé no meio.
+const quadrado = n => { const m = {...cheia(n, n), x: -(n >> 1), y: -(n >> 1)}; return [[m.x, m.y, m.x + n, m.y + n], {parado: silhueta([[m]])}]; };
+
+test('a caixa da prévia é a que vai no arquivo, com qualquer gesto escolhido', () => {
+    for (const trocados of [{}, {toque: 'andar', pensando: 'sentar', erro: 'parado'}, {descanso: 'morrer', desligando: 'andar'}]) {
+        const momentos = momentosDaPlaca(trocados), {caixa} = medirPersonagem({...dados, momentos});
+        assert.deepEqual(caixa, lerArquivo(gerarArquivo({nome: 'x', ...dados, momentos}).bytes).caixa);
+    }
+});
+
+test('a tela pintada é o quadro do arquivo ampliado no lugar da placa', () => {
+    const momentos = momentosDaPlaca(), arquivo = lerArquivo(gerarArquivo({nome: 'x', ...dados, momentos}).bytes), {caixa} = arquivo, g = arquivo.gestos[arquivo.momentos.respondendo.gesto];
+    const [quadro] = montar(personagem, 8, 'repetir', 25), doArquivo = remontar(arquivo, arquivo.quadros[g.quadro]);
+    assert.deepEqual(quadro.origem, doArquivo.origem);
+    for (const decimos of [10, 15, 20, 23, 40]) {
+        const tela = pintarTela(caixa, quadro, decimos), {janela, x, y, w, h} = lugarNaTela(caixa, decimos);
+        assert.equal(tela.length, LADO_DA_TELA ** 2 * 4);
+        let vistos = 0;
+        for (let ty = 0; ty < LADO_DA_TELA; ty++)
+            for (let tx = 0; tx < LADO_DA_TELA; tx++) {
+                const dentro = tx >= x && tx < x + w && ty >= y && ty < y + h, {imagem, origem} = quadro;
+                const sx = janela[0] + origemDe(tx - x, decimos) + origem[0], sy = janela[1] + origemDe(ty - y, decimos) + origem[1];
+                const cheio = dentro && sx >= 0 && sy >= 0 && sx < imagem.w && sy < imagem.h && imagem.px[(sy * imagem.w + sx) * 4 + 3] === 255;
+                const de = cheio ? (sy * imagem.w + sx) * 4 : 0, para = (ty * LADO_DA_TELA + tx) * 4;
+                if (cheio && ++vistos)
+                    assert.deepEqual([...tela.subarray(para, para + 4)], [...imagem.px.subarray(de, de + 3), 255]);
+                else if (!dentro)
+                    assert.deepEqual([...tela.subarray(para, para + 4)], [0, 0, 0, 255]);
+            }
+        assert.ok(vistos > 50 * decimos / 10);
+    }
+    assert.ok(pintarTela(caixa, {imagem: null, origem: null}, 20).every((v, i) => v === (i % 4 === 3 ? 255 : 0)), 'o quadro sem imagem deixa a tela preta');
+});
+
+test('avisa do corte quando sai da tela redonda, e não antes', () => {
+    // Um quadrado de lado L cabe no círculo de 466 enquanto a diagonal não passa dele: L até 329.
+    for (const [lado, decimos, cortado] of [[100, 32, false], [100, 34, true], [164, 20, false], [168, 20, true], [320, 10, false], [500, 10, true]]) {
+        const [caixa, silhuetas] = quadrado(lado);
+        assert.equal(conferirTela(caixa, silhuetas, decimos).cortado.length > 0, cortado, `${lado} em ${decimos}`);
+    }
+});
+
+test('avisa quando encosta nos textos, pelo que cada momento mostra e não pela caixa', () => {
+    const [caixa] = quadrado(230), [, topo, , fundo] = caixa, ponto = (x, y) => silhueta([[{...cheia(2, 2), x, y}]]);
+    const altura = v => Math.floor((v - lugarNaTela(caixa, 20).y) / 2) + topo;
+    const silhuetas = {parado: ponto(0, 0), ouvindo: ponto(0, altura(TEXTOS.alto[1][1] + 4)), erro: ponto(0, altura(TEXTOS.legenda[0][1] + 4)), toque: ponto(-110, altura(TEXTOS.alto[1][1] + 4))};
+    assert.ok(fundo > altura(TEXTOS.legenda[0][1] + 4));
+    const achados = conferirTela(caixa, silhuetas, 20);
+    assert.deepEqual([achados.alto, achados.legenda], [['ouvindo'], ['erro']]);
+});
+
+test('a silhueta junta todos os quadros do momento, sem os outros movimentos do olhar', () => {
+    const momentos = momentosDaPlaca(), {momentos: medidos} = medirPersonagem({...dados, momentos}), arquivo = lerArquivo(gerarArquivo({nome: 'x', ...dados, momentos}).bytes);
+    for (const [m, {gesto}] of Object.entries(arquivo.momentos)) {
+        const g = arquivo.gestos[gesto], esperado = new Set();
+        for (const q of arquivo.quadros.slice(g.quadro, g.quadro + (g.modo === 'repetir' ? g.ciclo : g.n))) {
+            const {imagem, origem} = remontar(arquivo, q);
+            for (let i = 0; imagem && i < imagem.w * imagem.h; i++)
+                if (imagem.px[i * 4 + 3])
+                    esperado.add(`${i % imagem.w - origem[0]} ${Math.floor(i / imagem.w) - origem[1]}`);
+        }
+        const s = silhueta(medidos[m]), veio = new Set([...s.cheio.keys()].filter(i => s.cheio[i]).map(i => `${s.x + i % s.w} ${s.y + Math.floor(i / s.w)}`));
+        assert.deepEqual([veio.size, [...esperado].every(p => veio.has(p))], [esperado.size, true], m);
+    }
+});
+
+test('a conta do lugar: centrado, em posição par e dentro da tela em todos os tamanhos', () => {
+    for (let decimos = 10; decimos <= 40; decimos++) {
+        const {janela: [a, b, c, d], x, y, w, h} = lugarNaTela([-73, -160, 73, 24], decimos);
+        assert.ok(x % 2 === 0 && y % 2 === 0 && x >= 0 && y >= 0 && x + w <= 466 && y + h <= 466);
+        assert.ok(Math.abs(x + w / 2 - 233) <= 1.5 && Math.abs(y + h / 2 - 233) <= 1.5);
+        assert.deepEqual([w, h], [comecoDe(c - a, decimos), comecoDe(d - b, decimos)]);
+    }
+});

@@ -9,10 +9,12 @@ import {fileURLToPath} from 'node:url';
 import {abrirPacote} from '../modulos/pacote.js';
 import {criarMontagem, textoDeExportacao} from '../modulos/personagens.js';
 import {ErroDeArquivo, conferirArquivo, gerarArquivo, lerArquivo} from '../modulos/placa.js';
-import {GESTOS_DA_PLACA, MOMENTOS_DA_PLACA} from '../modulos/ragnarok.js';
+import {GESTOS, GESTOS_DA_PLACA, MOMENTOS, momentosDaPlaca} from '../modulos/ragnarok.js';
 import {vagaDeDesenho} from '../modulos/roupas.js';
 import {criarAmostra, listarTamanhos} from './apoio/amostra.mjs';
 import {CASOS, criarPacote} from './apoio/colecao.mjs';
+
+const PADRAO = momentosDaPlaca();
 
 const blob = criarPacote(), pacote = await abrirPacote(blob);
 const amostra = nome => readFile(new URL(`../../esp32/tests/vectors/personagem/${nome}`, import.meta.url));
@@ -23,7 +25,7 @@ async function vestir({base, cabeca, chapeus}) {
         vestidos[vagaDeDesenho(ocupacao)] = await pacote.peca(id);
     return {base: await pacote.peca(base), cabeca: cabeca && await pacote.peca(cabeca), chapeus: vestidos};
 }
-const gerar = (personagem, resto = {}) => gerarArquivo({nome: 'Teste', personagem, unidadeMs: 25, gestos: GESTOS_DA_PLACA, momentos: MOMENTOS_DA_PLACA, ...resto});
+const gerar = (personagem, resto = {}) => gerarArquivo({nome: 'Teste', personagem, unidadeMs: 25, gestos: GESTOS_DA_PLACA, momentos: PADRAO, ...resto});
 
 // Um personagem de uma peça só, com um movimento por imagem dada, no gesto Parado de frente.
 const dePecaUnica = imagens => ({cabeca: null, chapeus: {}, base: {id: 'x', tipo: 'corpos', imf: null, indexadas: 0, imagens,
@@ -35,7 +37,7 @@ const pintar = (w, h, cor) => ({w, h, px: Uint8Array.from({length: w * h * 4}, (
 for (const [nome, caso] of Object.entries(CASOS))
     test(`todos os quadros iguais aos do palco: ${nome}`, async () => {
         const personagem = await vestir(caso), {bytes, faltas, reduzidas} = gerar(personagem);
-        const {quadros, forma, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, MOMENTOS_DA_PLACA, 25);
+        const {quadros, forma, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, PADRAO, 25);
         assert.deepEqual({forma, longe, reduzidas}, {forma: 0, longe: 0, reduzidas: []});
         assert.ok(quadros >= GESTOS_DA_PLACA.length - faltas.length);
         // Só o corpo sem cabeça não tem imagem em Dano. O momento do erro fica sem gesto, e a placa usa Parado.
@@ -52,12 +54,12 @@ test('a amostra que o teste do firmware abre é a que o painel gera', async () =
 });
 
 test('o arquivo diz o que tocar em cada momento, e como', async () => {
-    const personagem = await vestir(CASOS['todas as camadas, com razões 2 e 3']), a = lerArquivo(gerar(personagem, {descansoS: 45, ampliacao: 3}).bytes);
+    const personagem = await vestir(CASOS['todas as camadas, com razões 2 e 3']), a = lerArquivo(gerar(personagem, {descansoS: 45, decimos: 30}).bytes);
     const momento = m => { const {gesto, modo} = a.momentos[m], g = a.gestos[gesto]; return `${g.nome} ${g.direcao} ${modo ?? g.modo}`; };
     assert.deepEqual(Object.keys(a.momentos).map(momento), ['parado 0 repetir', 'sentar 0 repetir', 'preparar 0 repetir', 'conjurar 0 repetir',
         'andar 0 repetir', 'dano 0 umaVez', 'morrer 0 ultimo', 'pegar 0 umaVez', 'ataque1 0 umaVez']);
-    assert.deepEqual([a.nome, a.descansoS, a.ampliacao], ['Teste', 45, 3]);
-    assert.deepEqual([lerArquivo(gerar(personagem).bytes).descansoS, lerArquivo(gerar(personagem).bytes).ampliacao], [15, 2], 'os padrões');
+    assert.deepEqual([a.nome, a.descansoS, a.decimos], ['Teste', 45, 30]);
+    assert.deepEqual([lerArquivo(gerar(personagem).bytes).descansoS, lerArquivo(gerar(personagem).bytes).decimos], [15, 20], 'os padrões');
     // Parado e Sentar guardam as três poses de olhar, mas só a primeira se repete. Os chapéus, de 2 quadros de 25 ms e 3 de
     // 50 ms, fecham em 150 ms: 6 quadros por pose.
     const parado = a.gestos[a.momentos.parado.gesto], andar = a.gestos[a.momentos.respondendo.gesto];
@@ -66,6 +68,41 @@ test('o arquivo diz o que tocar em cada momento, e como', async () => {
     const total = g => a.quadros.slice(g.quadro, g.quadro + g.n).reduce((s, q) => s + q.us, 0) / 1000, conjurar = a.gestos.filter(g => g.nome === 'conjurar' && !g.direcao);
     assert.deepEqual(conjurar.map(g => [g.modo, total(g)]), [['umaVez', 100], ['repetir', 300]]);
     assert.equal(a.gestos.length, 13 * 8 + 1);
+});
+
+test('o tamanho vai com os décimos no byte seguinte, e o inteiro fica como sempre foi', async () => {
+    const personagem = await vestir(CASOS['sem cabeça']), com = resto => gerar(personagem, resto).bytes;
+    assert.deepEqual([10, 20, 23, 39, 40].map(decimos => [...com({decimos}).slice(72, 74)]), [[1, 0], [2, 0], [2, 3], [3, 9], [4, 0]]);
+    assert.equal(lerArquivo(com({decimos: 23})).decimos, 23);
+    for (const decimos of [9, 41, 20.5, NaN, '20'])
+        assert.throws(() => com({decimos}), ErroDeArquivo, String(decimos));
+    // Só o tamanho e o CRC do cabeçalho mudam.
+    const a = com({decimos: 20}), b = com({decimos: 23});
+    assert.deepEqual([...a.keys()].filter(i => a[i] !== b[i]).filter(i => i !== 73 && i < 252), []);
+});
+
+test('qualquer gesto em qualquer momento: o curto se repete no longo, e o contínuo dá uma volta no curto', async () => {
+    const personagem = await vestir(CASOS['todas as camadas, com razões 2 e 3']);
+    for (const {chave: momento, longo} of MOMENTOS)
+        for (const {chave: gesto, modo: natural} of GESTOS) {
+            const momentos = momentosDaPlaca({[momento]: gesto}), {bytes} = gerar(personagem, {momentos}), a = lerArquivo(bytes), g = a.gestos[a.momentos[momento].gesto];
+            const quadros = a.quadros.slice(g.quadro, g.quadro + g.ciclo), ms = quadros.reduce((s, q) => s + q.us, 0) / 1000, pose = natural === 'olhar' || natural === 'pose', caso = `${gesto} em ${momento}`;
+            assert.deepEqual([g.nome, g.direcao], [gesto, 0], caso);
+            assert.equal(g.modo, longo || (pose && momento === 'desligando') ? 'repetir' : momento === 'desligando' ? 'ultimo' : 'umaVez', caso);
+            // Os chapéus da coleção fecham em 2 × 25 ms e 3 × 50 ms: o que se repete termina onde os dois voltam ao começo.
+            if (g.modo === 'repetir')
+                assert.equal(ms % 150, 0, caso);
+            else if (pose)
+                assert.equal(ms, 1000, caso);
+            assert.deepEqual(conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, momentos, 25).forma, 0, caso);
+        }
+});
+
+test('a volta de um gesto contínuo num momento curto é a do corpo, sem esperar os chapéus', async () => {
+    const personagem = await vestir(CASOS['todas as camadas, com razões 2 e 3']), {tempo, movimentos} = personagem.base.acoes[8];
+    const a = lerArquivo(gerar(personagem, {momentos: momentosDaPlaca({toque: 'andar'})}).bytes), g = a.gestos[a.momentos.toque.gesto];
+    assert.equal(a.quadros.slice(g.quadro, g.quadro + g.n).reduce((s, q) => s + q.us, 0) / 1000, tempo * 25 * movimentos.length);
+    assert.equal(a.gestos[a.momentos.respondendo.gesto].modo, 'repetir', 'o mesmo gesto continua se repetindo no momento longo');
 });
 
 test('imagem repetida ou espelhada entra uma vez só', () => {
@@ -132,9 +169,19 @@ test('o comando grava o arquivo conferido e, no erro, não deixa nada', async ()
         assert.equal(certo.codigo, 0, certo.texto);
         assert.match(certo.texto, /quadros iguais aos do painel/);
         assert.equal(lerArquivo(new Uint8Array(await readFile(saida))).nome, 'Outro nome');
+        // As escolhas da montagem valem, e as opções do comando, por cima delas.
+        const escolhas = {decimos: 23, momentos: {toque: 'ataque2'}, descansoS: 0}, lido = async () => lerArquivo(new Uint8Array(await readFile(saida)));
+        await writeFile(json, textoDeExportacao(criarMontagem('Bloco', {base: '9001', cabeca: null, chapeus: []}, pacote.entradas, escolhas)));
+        assert.equal(rodar(zip, json, saida).codigo, 0);
+        const a = await lido();
+        assert.deepEqual([a.decimos, a.descansoS, a.gestos[a.momentos.toque.gesto].nome], [23, 0, 'ataque2']);
+        const porCima = rodar(zip, json, saida, '--ampliacao', '3.5');
+        assert.equal(porCima.codigo, 0, porCima.texto);
+        assert.deepEqual([(await lido()).decimos, (await lido()).descansoS], [35, 0]);
         await rm(saida);
         assert.equal(rodar(zip, json).codigo, 2);
-        assert.equal(rodar(zip, json, saida, '--ampliacao', '9').codigo, 2);
+        for (const tamanho of ['9', '0.9', '4.1', '2.25', 'x'])
+            assert.equal(rodar(zip, json, saida, '--ampliacao', tamanho).codigo, 2, tamanho);
         assert.equal(rodar(zip, zip, saida).codigo, 1);
         await assert.rejects(access(saida));
     } finally {
