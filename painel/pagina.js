@@ -2,14 +2,16 @@
 // Nenhuma regra mora aqui. Textos do pacote e das montagens entram sempre como texto, nunca como HTML.
 import {ErroDoPacote, abrirPacote, indiceDaImagem} from './modulos/pacote.js';
 import {LIMITES} from './modulos/limites.js';
-import {DIRECOES, GESTOS, MODOS, POSES, TIPOS, VAGAS, direcaoMaisProxima, frasesDeAviso, indiceDaAcao} from './modulos/ragnarok.js';
+import {DIRECOES, GESTOS, GESTOS_DA_PLACA, MODOS, MOMENTOS_DA_PLACA, POSES, TIPOS, VAGAS, direcaoMaisProxima, frasesDeAviso, indiceDaAcao} from './modulos/ragnarok.js';
 import {bloqueio, indisponivel, ocupacoesPossiveis, procurar, vagaConhecida} from './modulos/roupas.js';
-import {ErroDeMontagem, criarArmario} from './modulos/personagens.js';
+import {ErroDeMontagem, criarArmario, limparNome} from './modulos/personagens.js';
 import {abrirArmazens, acertarContador, criarTranca} from './modulos/armazens.js';
 import {criarRascunho} from './modulos/rascunho.js';
 import {aparece, desenharSozinha, montar} from './modulos/montador.js';
 import {criarMesa, podeSalvar} from './modulos/mesa.js';
 import {abrirPalco} from './modulos/palco.js';
+import {conferirArquivo, gerarArquivo} from './modulos/placa.js';
+import {criarAparelho, tamanho} from './modulos/aparelho.js';
 import * as memoria from './modulos/lembrar.js';
 import {criarSessao} from './modulos/sessao.js';
 
@@ -217,6 +219,8 @@ function preparar(novo, antigo) {
     return () => {
         el('lugares').replaceChildren(...linhas);
         el('botaoSalvar').disabled = !podeSalvar(novo);
+        el('enviar').disabled = !podeSalvar(novo) || aparelho.estado().ocupada;
+        el('enviar').title = podeSalvar(novo) ? '' : 'Monte um personagem no palco primeiro.';
         if (el('nome').value !== novo.nome)
             el('nome').value = novo.nome;
         if (novo.pacote !== antigo.pacote)
@@ -471,6 +475,95 @@ el('arquivoDaMontagem').onchange = evento => {
 };
 // Outra aba do painel mexeu nos salvos.
 addEventListener('storage', mostrarSalvos);
+
+// ---- Placa ----
+
+const PLACA = {
+    sem_suporte: 'Este navegador não conversa com a placa. Abra o painel no Chrome ou no Edge do computador. O resto do painel funciona aqui.',
+    desligada: 'Ligue a placa no computador com o cabo USB e clique em Conectar.', ligando: 'Procurando a placa…'
+};
+
+function textoDoEnvio({nome, feito, total, pausa, restante, cancelando}) {
+    return cancelando ? `Cancelando o envio de “${nome}”…` : pausa ? `“${nome}” em pausa enquanto você fala com o Muse. Continua sozinho.` :
+        feito === total ? `Conferindo “${nome}” na placa…` :
+            `Enviando “${nome}”: ${Math.floor(feito / total * 100)}%${restante ? `, faltam ${restante} s` : ''}`;
+}
+let mostrados = null;   // a lista que está na página, para não refazê-la a cada pedaço enviado
+function mostrarPlaca({situacao, aviso, personagens, tela: naTela, livre, total, ocupada, envio}) {
+    const ligada = situacao === 'ligada';
+    el('conectar').hidden = situacao === 'sem_suporte';
+    el('conectar').textContent = ligada ? 'Desconectar' : 'Conectar';
+    el('conectar').disabled = situacao === 'ligando' || ocupada;
+    el('estadoDaPlaca').textContent = aviso || (ligada ? `Conectada. Livres: ${tamanho(livre)} de ${tamanho(total)}.` : PLACA[situacao]);
+    el('enviar').hidden = !ligada || Boolean(envio);
+    el('enviar').disabled = ocupada || !podeSalvar(mesa.estado());
+    el('enviar').title = podeSalvar(mesa.estado()) ? '' : 'Monte um personagem no palco primeiro.';
+    el('envio').hidden = !envio;
+    if (envio) {
+        el('textoDoEnvio').textContent = textoDoEnvio(envio);
+        el('progresso').value = Math.floor(envio.feito / envio.total * 100);
+        el('cancelarEnvio').disabled = envio.cancelando || envio.feito === envio.total;
+    }
+    const agora = [ligada, ocupada, naTela, ...personagens.map(p => [p.onde, p.bytes, p.serve, p.nome])].join();
+    if (agora === mostrados)
+        return;
+    mostrados = agora;
+    el('naPlaca').replaceChildren(...personagens.map(({onde, bytes, serve, nome}) => {
+        const item = no('li', {className: 'naPlaca'}, no('strong', {textContent: nome}),
+            no('small', {textContent: serve ? tamanho(bytes) : 'Com defeito. Apague e envie de novo.'}),
+            no('div', {className: 'acoes'},
+                serve && onde !== naTela ? botao('Mostrar na tela', () => aparelho.mostrar(onde).catch(dizerErro), {disabled: ocupada, ariaLabel: `Mostrar ${nome} na tela da placa`}) : null,
+                botao('Apagar', () => aparelho.apagar(onde).catch(dizerErro), {disabled: ocupada, ariaLabel: `Apagar ${nome} da placa`})));
+        if (onde === naTela)
+            item.dataset.naTela = '';
+        return item;
+    }));
+    if (ligada && !personagens.length)
+        el('naPlaca').append(no('li', {}, no('small', {textContent: 'Nenhum personagem na placa.'})));
+}
+
+const aparelho = criarAparelho({serial: navigator.serial, tela: {
+    mostrar: mostrarPlaca, dizer, erro: texto => dizer(texto, true), perguntar
+}});
+
+// O arquivo do que está no palco, conferido quadro a quadro com o que o palco mostra.
+function arquivoDoPalco(nome) {
+    const {personagem, pacote: {unidadeMs}} = mesa.estado();
+    const {bytes, reduzidas} = gerarArquivo({nome, personagem, unidadeMs, gestos: GESTOS_DA_PLACA, momentos: MOMENTOS_DA_PLACA});
+    const {forma, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, MOMENTOS_DA_PLACA, unidadeMs);
+    if (forma || (longe && !reduzidas.length))
+        throw new ErroDoPacote('O arquivo para a placa não ficou igual ao palco, e por isso não foi enviado.');
+    return bytes;
+}
+async function enviar() {
+    if (!podeSalvar(mesa.estado()))
+        return;
+    dizer('');
+    let {nome} = mesa.estado();
+    if (!nome.trim()) {
+        nome = await perguntar('Que nome este personagem vai ter na placa?', 'Enviar', '');
+        if (nome === null)
+            return;
+        mesa.digitar(limparNome(nome));
+        el('nome').value = mesa.estado().nome;
+    }
+    // Gerar leva até uns dois segundos e segura a página. O aviso precisa aparecer antes.
+    dizer('Preparando o personagem…');
+    await new Promise(r => setTimeout(r, 50));
+    if (!podeSalvar(mesa.estado()))
+        return;
+    const bytes = arquivoDoPalco(limparNome(nome));
+    dizer('');
+    await aparelho.enviar(bytes);
+}
+el('enviar').onclick = () => enviar().catch(dizerErro);
+el('cancelarEnvio').onclick = () => aparelho.cancelar();
+el('conectar').onclick = () => (aparelho.estado().situacao === 'ligada' ? aparelho.desconectar() : aparelho.conectar()).catch(dizerErro);
+mostrarPlaca(aparelho.estado());
+if (navigator.serial) {
+    navigator.serial.addEventListener('connect', () => aparelho.cabo().catch(dizerErro));
+    aparelho.reconectar().catch(dizerErro);
+}
 
 if (bloqueado)
     avisar('Este navegador está bloqueando os dados deste endereço. Dá para montar, testar e exportar, mas nada fica guardado quando a página fecha, e os personagens salvos antes não aparecem.');

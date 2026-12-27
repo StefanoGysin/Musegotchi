@@ -1,22 +1,30 @@
-// Leitura da guarda por endereço, com esp_flash_read: a faixa fica acima dos 16 MB que dá para mapear na memória.
+// A guarda por endereço, com esp_flash_*: a faixa fica acima dos 16 MB que dá para mapear na memória.
 // Cada bloco de 64 KB pode começar um arquivo, e não há índice: o que vale é o cabeçalho, gravado por último.
 #include "personagem_guarda.h"
 
+#include <stdatomic.h>
 #include <string.h>
 
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_partition.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "nvs.h"
+
+#include "personagem_envio.h"
 
 #define NA_PSRAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 #define PEDACO (16 * 1024)
+#define SETOR 4096                   // o menor pedaço que a flash apaga
 
 static const char *TAG = "personagem";
 
 static guarda_item_t *s_itens;
-static int s_quantos;
+static SemaphoreHandle_t s_trava;             // protege ocupado e o conteúdo de um item que nasce ou some
+static atomic_bool s_aberta, s_pronta;
+static uint32_t s_cabecalho[PERS_CABECALHO / 4];   // o do item que está chegando
 
 // A escolha salva. endereco 0 é o rosto do Muse.
 typedef struct {
@@ -43,15 +51,21 @@ static bool faixa_livre(void)
     return livre;
 }
 
-int guarda_abrir(void)
+static void travar(void) { xSemaphoreTake(s_trava, portMAX_DELAY); }
+static void soltar(void) { xSemaphoreGive(s_trava); }
+
+bool guarda_abrir(void)
 {
+    s_trava = xSemaphoreCreateMutex();
     s_itens = heap_caps_calloc(GUARDA_ITENS, sizeof(*s_itens), NA_PSRAM);
-    if (!s_itens || !faixa_livre()) {
-        return 0;
+    if (!s_trava || !s_itens || !faixa_livre()) {
+        s_pronta = true;
+        return false;
     }
     uint32_t cabecalho[PERS_CABECALHO / 4];
-    for (uint32_t onde = GUARDA_INICIO; onde < GUARDA_INICIO + GUARDA_BYTES && s_quantos < GUARDA_ITENS; onde += GUARDA_BLOCO) {
-        guarda_item_t *g = &s_itens[s_quantos];
+    int n = 0;
+    for (uint32_t onde = GUARDA_INICIO; onde < GUARDA_INICIO + GUARDA_BYTES && n < GUARDA_ITENS; onde += GUARDA_BLOCO) {
+        guarda_item_t *g = &s_itens[n];
         if (esp_flash_read(NULL, cabecalho, onde, sizeof(cabecalho)) != ESP_OK) {
             ESP_LOGE(TAG, "não consegui ler a flash em 0x%x", (unsigned)onde);
             continue;
@@ -64,20 +78,54 @@ int guarda_abrir(void)
             }
             continue;
         }
-        if (s_quantos && g[-1].endereco + g[-1].cab.tamanho > onde) {
-            guarda_recusar(s_quantos - 1, "outro personagem foi gravado por cima");
+        if (n && g[-1].endereco + g[-1].cab.tamanho > onde) {
+            guarda_recusar(n - 1, "outro personagem foi gravado por cima");
         }
         g->endereco = onde;
-        g->serve = true;
+        g->ocupado = g->serve = true;
         ESP_LOGI(TAG, "achei “%s” em 0x%x, com %u bytes", g->cab.nome, (unsigned)onde, (unsigned)g->cab.tamanho);
-        s_quantos++;
+        n++;
     }
-    return s_quantos;
+    s_aberta = s_pronta = true;
+    return true;
 }
 
-int guarda_quantos(void)
+bool guarda_aberta(void)
 {
-    return s_quantos;
+    return s_aberta;
+}
+
+bool guarda_pronta(void)
+{
+    return s_pronta;
+}
+
+int guarda_em_ordem(int *ordem)
+{
+    int n = 0;
+    if (!s_aberta) {
+        return 0;
+    }
+    travar();
+    for (int i = 0; i < GUARDA_ITENS; i++) {
+        if (s_itens[i].ocupado) {
+            int k = n++;
+            for (; k && s_itens[ordem[k - 1]].endereco > s_itens[i].endereco; k--) {
+                ordem[k] = ordem[k - 1];
+            }
+            ordem[k] = i;
+        }
+    }
+    soltar();
+    return n;
+}
+
+bool guarda_ver(int i, guarda_item_t *copia)
+{
+    travar();
+    *copia = s_itens[i];
+    soltar();
+    return copia->ocupado;
 }
 
 const guarda_item_t *guarda_item(int i)
@@ -85,9 +133,110 @@ const guarda_item_t *guarda_item(int i)
     return &s_itens[i];
 }
 
+/* ---- gravar e retirar ---- */
+
+static bool na_faixa(uint32_t onde, uint32_t bytes)
+{
+    return s_aberta && onde >= GUARDA_INICIO && bytes <= GUARDA_BYTES && onde - GUARDA_INICIO <= GUARDA_BYTES - bytes;
+}
+
+bool guarda_apagar_flash(uint32_t onde, uint32_t bytes)
+{
+    const esp_err_t erro = na_faixa(onde, bytes) ? esp_flash_erase_region(NULL, onde, bytes) : ESP_ERR_INVALID_ARG;
+    if (erro != ESP_OK) {
+        ESP_LOGE(TAG, "não consegui apagar a flash em 0x%x: %s", (unsigned)onde, esp_err_to_name(erro));
+    }
+    return erro == ESP_OK;
+}
+
+bool guarda_gravar_flash(uint32_t onde, const void *dados, uint32_t bytes)
+{
+    const esp_err_t erro = na_faixa(onde, bytes) ? esp_flash_write(NULL, dados, onde, bytes) : ESP_ERR_INVALID_ARG;
+    if (erro != ESP_OK) {
+        ESP_LOGE(TAG, "não consegui gravar a flash em 0x%x: %s", (unsigned)onde, esp_err_to_name(erro));
+    }
+    return erro == ESP_OK;
+}
+
+static const envio_faixa_t FAIXA = {.inicio = GUARDA_INICIO, .bytes = GUARDA_BYTES, .bloco = GUARDA_BLOCO};
+
+// Um personagem com defeito continua ocupando o lugar dele até ser retirado. Com a trava.
+static int ocupados(envio_trecho_t *o)
+{
+    int n = 0;
+    for (int i = 0; i < GUARDA_ITENS; i++) {
+        if (s_itens[i].ocupado) {
+            o[n++] = (envio_trecho_t){s_itens[i].endereco, s_itens[i].cab.tamanho};
+        }
+    }
+    return n;
+}
+
+int guarda_reservar(const void *cabecalho, const pers_cabecalho_t *cab)
+{
+    envio_trecho_t o[GUARDA_ITENS];
+    int item = GUARDA_NENHUM;
+    travar();
+    const uint32_t onde = envio_lugar(&FAIXA, o, ocupados(o), cab->tamanho);
+    for (int i = 0; i < GUARDA_ITENS && onde && item < 0; i++) {
+        if (!s_itens[i].ocupado) {
+            item = i;
+            s_itens[i] = (guarda_item_t){.cab = *cab, .endereco = onde, .ocupado = true, .chegando = true};
+            memcpy(s_cabecalho, cabecalho, sizeof(s_cabecalho));
+        }
+    }
+    soltar();
+    return item;
+}
+
+void guarda_espaco(uint32_t *livres, uint32_t *maior)
+{
+    envio_trecho_t o[GUARDA_ITENS];
+    travar();
+    const int n = ocupados(o);
+    soltar();
+    envio_espaco(&FAIXA, o, n, livres, maior);
+}
+
+bool guarda_confirmar(int i)
+{
+    guarda_item_t *g = &s_itens[i];
+    uint32_t relido[PERS_CABECALHO / 4];
+    if (!guarda_gravar_flash(g->endereco, s_cabecalho, sizeof(s_cabecalho)) ||
+        esp_flash_read(NULL, relido, g->endereco, sizeof(relido)) != ESP_OK || memcmp(relido, s_cabecalho, sizeof(relido))) {
+        guarda_apagar_flash(g->endereco, SETOR);   // um cabeçalho pela metade não pode sobrar
+        return false;
+    }
+    travar();
+    g->chegando = false;
+    g->conferido = g->serve = true;
+    soltar();
+    ESP_LOGI(TAG, "gravei “%s” em 0x%x, com %u bytes", g->cab.nome, (unsigned)g->endereco, (unsigned)g->cab.tamanho);
+    return true;
+}
+
+bool guarda_retirar(int i)
+{
+    guarda_item_t *g = &s_itens[i];
+    if (!g->chegando && !guarda_apagar_flash(g->endereco, SETOR)) {
+        return false;
+    }
+    ESP_LOGI(TAG, "%s “%s”, em 0x%x", g->chegando ? "deixei de receber" : "retirei", g->cab.nome, (unsigned)g->endereco);
+    travar();
+    g->ocupado = g->serve = g->chegando = false;
+    soltar();
+    return true;
+}
+
 const char *guarda_ler(int i, void *destino)
 {
-    return esp_flash_read(NULL, destino, s_itens[i].endereco, s_itens[i].cab.tamanho) == ESP_OK ? NULL : "a flash não respondeu";
+    if (esp_flash_read(NULL, destino, s_itens[i].endereco, s_itens[i].cab.tamanho) != ESP_OK) {
+        return "a flash não respondeu";
+    }
+    if (s_itens[i].chegando) {
+        memcpy(destino, s_cabecalho, sizeof(s_cabecalho));
+    }
+    return NULL;
 }
 
 void guarda_recusar(int i, const char *motivo)
@@ -101,11 +250,11 @@ bool guarda_conferir_mais(void)
     static int item;
     static uint32_t feito, crc;
     static uint8_t *pedaco;
-    while (item < s_quantos && (!s_itens[item].serve || s_itens[item].conferido)) {
+    while (s_aberta && item < GUARDA_ITENS && (!s_itens[item].serve || s_itens[item].conferido)) {
         item++;
         feito = 0;
     }
-    if (item >= s_quantos || (!pedaco && !(pedaco = heap_caps_malloc(PEDACO, NA_PSRAM)))) {
+    if (!s_aberta || item >= GUARDA_ITENS || (!pedaco && !(pedaco = heap_caps_malloc(PEDACO, NA_PSRAM)))) {
         heap_caps_free(pedaco);
         pedaco = NULL;
         return false;
@@ -149,7 +298,7 @@ int guarda_escolhido(void)
         return GUARDA_ROSTO;
     }
     int mesmo_nome = GUARDA_NENHUM;
-    for (int i = 0; i < s_quantos; i++) {
+    for (int i = 0; s_aberta && i < GUARDA_ITENS; i++) {
         if (s_itens[i].serve && !strncmp(s_itens[i].cab.nome, e.nome, PERS_NOME)) {
             if (s_itens[i].endereco == e.endereco) {
                 return i;
@@ -173,8 +322,8 @@ void guarda_escolher(int i)
     nvs_handle_t nvs;
     esp_err_t erro = nvs_open("personagem", NVS_READWRITE, &nvs);
     if (erro == ESP_OK) {
-        erro = nvs_set_blob(nvs, "escolha", &e, sizeof(e));
-        erro = erro == ESP_OK ? nvs_commit(nvs) : erro;
+        erro = i == GUARDA_NENHUM ? nvs_erase_key(nvs, "escolha") : nvs_set_blob(nvs, "escolha", &e, sizeof(e));
+        erro = erro == ESP_OK || erro == ESP_ERR_NVS_NOT_FOUND ? nvs_commit(nvs) : erro;
         nvs_close(nvs);
     }
     if (erro != ESP_OK) {

@@ -1,7 +1,7 @@
 # Painel do Musegotchi
 
-Página que abre um pacote de peças, monta o personagem e testa os gestos num palco. Roda no
-seu computador, sem internet, e ainda não conversa com a placa.
+Página que abre um pacote de peças, monta o personagem, testa os gestos num palco e envia pra
+placa pelo cabo USB. Roda no seu computador, sem internet.
 
 ## Como abrir
 
@@ -41,9 +41,31 @@ motivo.
 Os pacotes não fazem parte deste repositório. O `.gitignore` desta pasta segura os ZIPs, as
 montagens exportadas e os personagens gerados.
 
-## Como gerar o personagem da placa
+## A placa
 
-A página ainda não faz isso. Exporte a montagem por ela e, na raiz do repositório, rode:
+Precisa do Chrome ou do Edge no computador, da 1.75C com o firmware deste repositório e de um cabo USB
+de dados. Nos outros navegadores, a área **Placa** avisa, e o resto do painel funciona igual.
+
+1. Ligue a placa no cabo, clique em **Conectar** e escolha a porta dela.
+2. A lista mostra os personagens que estão na placa, qual está na tela e quanto espaço sobra.
+3. Com um personagem no palco, clique em **Enviar para a placa**. No fim, ele já aparece na tela dela.
+4. **Mostrar na tela** troca o personagem. **Apagar** pede confirmação.
+
+- Um envio leva de 3 a 10 segundos. Dá pra cancelar no meio.
+- Enviar com o nome de um que já está lá substitui, depois de você confirmar. O antigo só sai quando o
+  novo chegou inteiro. Os dois precisam caber ao mesmo tempo: se não couberem, o painel pede pra apagar algum.
+- Se você falar com o Muse no meio, o envio pausa e continua sozinho quando a conversa termina.
+- Se o cabo soltar, o que já estava na placa continua lá. Quando ele volta, o painel reconecta, e é só
+  enviar de novo.
+- Depois da primeira vez, a página conecta sozinha ao abrir.
+- Só um programa usa a porta por vez. Pra gravar o firmware ou ver o log, clique antes em **Desconectar**.
+- O log da placa não aparece na página nem é guardado.
+- O nome vai até 47 bytes. O que passar disso é cortado na placa.
+
+## Como gerar o arquivo da placa por comando
+
+A página já faz isso ao enviar. O comando serve pra guardar o arquivo ou mudar o tamanho. Exporte a montagem
+e, na raiz do repositório, rode:
 
     node painel/ferramentas/gerar_personagem.mjs <pacote.zip> <montagem.json> <saida.mgp>
 
@@ -71,6 +93,9 @@ regra de tempo antiga, que deixava os chapéus rápidos demais. Ela só existe e
 `ferramentas/regra_antiga.mjs`, para essas comparações continuarem conferindo a montagem. O tempo que o
 painel usa tem teste próprio, em `tests/relogio.test.mjs`.
 
+A área **Placa** é testada com uma placa de mentira, em `tests/apoio/serial.mjs`, que responde como o firmware.
+Se o protocolo mudar, mude os dois.
+
 Ao mexer no montador ou no leitor de pacotes, refaça também os quadros de referência:
 
     node painel/ferramentas/conferir_referencias.mjs <pacote.zip> <pasta das referências>
@@ -92,6 +117,9 @@ confere o que houver na pasta, mas isso não vale como verificação.
 - `modulos/ragnarok.js` e `roupas.js`: gestos, direções, vagas, conflitos e o gesto de cada
   momento da placa.
 - `modulos/placa.js`: o arquivo de personagem da placa, só com cálculo.
+- `modulos/aparelho.js`: a área **Placa**: o que cada ação faz e a explicação de cada falha.
+- `modulos/porta.js`: a conversa com a placa pela porta USB. O protocolo está em
+  `esp32/components/personagem/README.md`.
 - `modulos/palco.js`: a cena, sem saber de onde vêm as peças.
 - `modulos/personagens.js`: personagens salvos e montagens em arquivo.
 - `modulos/rascunho.js`: a montagem da tela, que volta depois de recarregar.
@@ -100,7 +128,7 @@ confere o que houver na pasta, mas isso não vale como verificação.
 
 ## Limites
 
-- Não envia pra placa e não cria gestos.
+- Não cria gestos, e não muda o gesto de cada momento nem o tamanho na placa.
 - Não monta capa, arma nem escudo.
 - Não abre ZIP64: o pacote pode ter até 65.534 arquivos.
 - Peça ou gesto que passe dos tetos de `modulos/limites.js` é recusado com o número da peça.
@@ -108,4 +136,4 @@ confere o que houver na pasta, mas isso não vale como verificação.
   original e o tempo declarado em cada peça. Não foi conferido diretamente no jogo.
 - Num gesto que se repete, o corpo e os chapéus precisam voltar juntos ao começo. Quando isso pediria mais
   de 500 quadros, o ciclo é cortado onde o corpo fecha, e um chapéu pode dar um pequeno salto.
-- Lembrar o último pacote só funciona no Chrome e no Edge.
+- Lembrar o último pacote e conversar com a placa só funcionam no Chrome e no Edge.
