@@ -2,7 +2,7 @@
 # Depende do muse pelo estado da conversa, pela tela e pelo LVGL, que ele expõe. O muse depende daqui pelo cabeçalho.
 set(srcs)
 if(CONFIG_PERSONAGEM)
-    list(APPEND srcs "personagem.c" "personagem_cabo.c" "personagem_envio.c" "personagem_formato.c" "personagem_guarda.c" "personagem_lista.c")
+    list(APPEND srcs "personagem.c" "personagem_cabo.c" "personagem_envio.c" "personagem_formato.c" "personagem_guarda.c" "personagem_lista.c" "personagem_tamanho.c")
     if(CONFIG_PERSONAGEM_MEDIR)
         list(APPEND srcs "personagem_medida.c")
     endif()

@@ -11,7 +11,7 @@ import {criarMontagem, textoDeExportacao} from '../modulos/personagens.js';
 import {ErroDeArquivo, conferirArquivo, gerarArquivo, lerArquivo} from '../modulos/placa.js';
 import {GESTOS_DA_PLACA, MOMENTOS_DA_PLACA} from '../modulos/ragnarok.js';
 import {vagaDeDesenho} from '../modulos/roupas.js';
-import {criarAmostra} from './apoio/amostra.mjs';
+import {criarAmostra, listarTamanhos} from './apoio/amostra.mjs';
 import {CASOS, criarPacote} from './apoio/colecao.mjs';
 
 const blob = criarPacote(), pacote = await abrirPacote(blob);
@@ -48,6 +48,7 @@ test('a amostra que o teste do firmware abre é a que o painel gera', async () =
     const {bytes, quadros} = await criarAmostra(), refaca = 'refaça com painel/tests/apoio/amostra.mjs';
     assert.ok(Buffer.from(bytes).equals(await amostra('inventado.mgp')), refaca);
     assert.equal(quadros, (await amostra('inventado.txt')).toString().replaceAll('\r', ''), refaca);
+    assert.equal(listarTamanhos(), (await amostra('tamanhos.txt')).toString().replaceAll('\r', ''), refaca);
 });
 
 test('o arquivo diz o que tocar em cada momento, e como', async () => {

@@ -13,6 +13,8 @@ extern "C" {
 #define PERS_CABECALHO 256
 #define PERS_NOME 48         // com o zero do fim
 #define PERS_PARTES 64       // peças por quadro, no máximo
+#define PERS_DECIMOS_MINIMO 10
+#define PERS_DECIMOS_MAXIMO 40
 
 // A ordem é a da tabela de momentos do arquivo. Um novo entra no fim.
 typedef enum {
@@ -70,7 +72,7 @@ typedef struct {
 typedef struct {
     char nome[PERS_NOME];
     pers_caixa_t caixa;      // a de todos os quadros
-    uint8_t ampliacao;
+    uint8_t decimos;         // o tamanho na tela vezes dez, de PERS_DECIMOS_MINIMO a PERS_DECIMOS_MAXIMO
     uint16_t descanso_s;     // 0: nunca descansa
     uint32_t tamanho, crc;   // do arquivo inteiro e do corpo
     uint32_t paletas, cores, imagens, quadros, partes, gestos, momentos, pixels;
