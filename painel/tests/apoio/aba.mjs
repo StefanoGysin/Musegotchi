@@ -80,6 +80,8 @@ class Elemento {
         this.disparar('close');
     }
     focus() {}
+    setPointerCapture() {}
+    getBoundingClientRect() { return {left: 0, top: 0, width: 233, height: 233}; }
     getContext() { return {putImageData() {}, drawImage() {}, clearRect() {}}; }
     todos() { return this.children.flatMap(c => [c, ...c.todos()]); }
     // Entende só o que a página e os testes usam: tag, #id, .classe, [data-x="y"], descendente e filho.

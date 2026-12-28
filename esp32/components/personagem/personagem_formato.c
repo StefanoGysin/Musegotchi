@@ -78,6 +78,8 @@ const char *pers_ler_cabecalho(const void *bytes, uint32_t maximo, pers_cabecalh
     // A parte inteira e os décimos. O arquivo de antes dos décimos tem zero neles.
     const int decimos = b[72] * 10 + b[73];
     cab->descanso_s = u16(b, 74);
+    cab->desvio_x = (int16_t)u16(b, 100);
+    cab->desvio_y = (int16_t)u16(b, 102);
     cab->paletas = u16(b, 76);
     cab->imagens = u16(b, 78);
     cab->gestos = u16(b, 80);
@@ -91,7 +93,8 @@ const char *pers_ler_cabecalho(const void *bytes, uint32_t maximo, pers_cabecalh
     }
     const pers_caixa_t *c = &cab->caixa;
     if (c->x0 < -LONGE || c->y0 < -LONGE || c->x1 > LONGE || c->y1 > LONGE || c->x0 >= c->x1 || c->y0 >= c->y1 || b[73] > 9 ||
-        decimos < PERS_DECIMOS_MINIMO || decimos > PERS_DECIMOS_MAXIMO) {
+        decimos < PERS_DECIMOS_MINIMO || decimos > PERS_DECIMOS_MAXIMO ||
+        cab->desvio_x < -PERS_DESVIO_MAXIMO || cab->desvio_x > PERS_DESVIO_MAXIMO || cab->desvio_y < -PERS_DESVIO_MAXIMO || cab->desvio_y > PERS_DESVIO_MAXIMO) {
         return "medidas fora do limite";
     }
     cab->decimos = (uint8_t)decimos;

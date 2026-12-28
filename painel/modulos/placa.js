@@ -3,7 +3,7 @@
 // diz os gestos e os momentos. O formato está descrito em esp32/components/personagem/README.md.
 import {desenhosDe, montar, planejarNoTeto} from './montador.js';
 import {compor} from './pixels.js';
-import {MAIOR, MENOR} from './tamanho.js';
+import {DESVIO_MAXIMO, MAIOR, MENOR} from './tamanho.js';
 import {crc32} from './zip.js';
 
 const ASSINATURA = 'MGPC', VERSAO = 1;
@@ -189,12 +189,15 @@ export function medirPersonagem({personagem, unidadeMs, gestos, momentos}) {
 
 // gestos é uma lista {nome, direcao, acao, modo}: acao é o número da ação nas peças, direcao vai de 0 (de frente) a 7,
 // no sentido horário, e modo é um de relogio.js. momentos liga cada nome de MOMENTOS a {gesto, direcao, modo}, e sem modo
-// vale o do gesto. decimos é o tamanho na tela vezes dez, e descansoS, os segundos até o descanso, ou 0 para nunca.
+// vale o do gesto. decimos é o tamanho na tela vezes dez, x e y, quanto ele sai do centro dela, em pixels, e descansoS, os
+// segundos até o descanso, ou 0 para nunca.
 // Devolve {bytes, faltas, reduzidas}: os gestos que ficaram de fora, com o motivo, e as peças que perderam cores para
 // caber na paleta.
-export function gerarArquivo({nome, personagem, unidadeMs, gestos, momentos, decimos = TAMANHO_PADRAO, descansoS = DESCANSO_PADRAO}) {
+export function gerarArquivo({nome, personagem, unidadeMs, gestos, momentos, decimos = TAMANHO_PADRAO, x = 0, y = 0, descansoS = DESCANSO_PADRAO}) {
     if (!Number.isInteger(decimos) || decimos < MENOR || decimos > MAIOR)
         throw new ErroDeArquivo(`O tamanho vai de ${MENOR / 10} a ${MAIOR / 10}.`);
+    if (![x, y].every(v => Number.isInteger(v) && Math.abs(v) <= DESVIO_MAXIMO))
+        throw new ErroDeArquivo(`O personagem sai no máximo ${DESVIO_MAXIMO} pixels do centro.`);
     const {prontos, faltas, caixa} = desenharGestos({personagem, unidadeMs, gestos, momentos});
     if (achar(prontos, momentos.parado) < 0)
         throw new ErroDeArquivo('Falta o gesto do momento parado, e a placa precisa dele.');
@@ -212,13 +215,13 @@ export function gerarArquivo({nome, personagem, unidadeMs, gestos, momentos, dec
         }
         linhas.push({nome: g.nome, direcao: g.direcao, modo: modoNoArquivo(g.modo), quadro, n: g.quadros.length, ciclo: aMostra(g).length});
     }
-    return {bytes: escrever({nome, decimos, descansoS, caixa, ...acervo, quadros, partes, gestos: linhas, momentos: MOMENTOS.map(m => ({gesto: achar(prontos, momentos[m])}))}),
+    return {bytes: escrever({nome, decimos, x, y, descansoS, caixa, ...acervo, quadros, partes, gestos: linhas, momentos: MOMENTOS.map(m => ({gesto: achar(prontos, momentos[m])}))}),
         faltas, reduzidas: [...acervo.reduzidas]};
 }
 
 // ---- o arquivo
 
-function escrever({nome, decimos, descansoS, caixa, imagens, paletas, quadros, partes, gestos, momentos}) {
+function escrever({nome, decimos, x, y, descansoS, caixa, imagens, paletas, quadros, partes, gestos, momentos}) {
     const trechos = imagens.map(im => emTrechos(im, paletas[im.paleta].indice)), cores = paletas.flatMap(p => [...p.indice.keys()]);
     const quantos = {paletas: paletas.length, cores: cores.length, imagens: imagens.length, quadros: quadros.length, partes: partes.length,
         gestos: gestos.length, momentos: momentos.length};
@@ -240,6 +243,8 @@ function escrever({nome, decimos, descansoS, caixa, imagens, paletas, quadros, p
     v.setUint8(72, Math.floor(decimos / 10));
     v.setUint8(73, decimos % 10);
     v.setUint16(74, descansoS, true);
+    v.setInt16(100, x, true);
+    v.setInt16(102, y, true);
     [quantos.paletas, quantos.imagens, quantos.gestos, quantos.momentos].forEach((n, i) => v.setUint16(76 + 2 * i, n, true));
     [quantos.cores, quantos.quadros, quantos.partes, pixels].forEach((n, i) => v.setUint32(84 + 4 * i, n, true));
 
@@ -331,7 +336,7 @@ export function lerArquivo(bytes) {
     });
     const partes = tabela.partes(p => ({imagem: u16(p), espelho: u16(p + 2) === 1, x: v.getInt16(p + 4, true), y: v.getInt16(p + 6, true)}));
     return {
-        nome: texto(16, 48), caixa: [0, 1, 2, 3].map(i => v.getInt16(64 + 2 * i, true)), decimos: bytes[72] * 10 + bytes[73], descansoS: u16(74),
+        nome: texto(16, 48), caixa: [0, 1, 2, 3].map(i => v.getInt16(64 + 2 * i, true)), decimos: bytes[72] * 10 + bytes[73], x: v.getInt16(100, true), y: v.getInt16(102, true), descansoS: u16(74),
         paletas, imagens, quadros: tabela.quadros(p => ({us: u32(p), partes: partes.slice(u32(p + 4), u32(p + 4) + u16(p + 8))})),
         gestos: tabela.gestos(p => ({nome: texto(p, 16), direcao: bytes[p + 16], modo: MODOS[bytes[p + 17]], n: u16(p + 18), quadro: u32(p + 20), ciclo: u16(p + 24)})),
         momentos: Object.fromEntries(tabela.momentos(p => [u16(p), bytes[p + 2]]).map(([g, m], i) =>

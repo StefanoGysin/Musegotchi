@@ -11,7 +11,7 @@ import {aparece, desenharSozinha, montar} from './modulos/montador.js';
 import {criarMesa, podeSalvar} from './modulos/mesa.js';
 import {abrirPalco} from './modulos/palco.js';
 import {conferirArquivo, gerarArquivo, medirPersonagem, nomeNaPlaca} from './modulos/placa.js';
-import {DESCANSOS, PADRAO, comGesto, ehPadrao, gestoDe} from './modulos/escolhas.js';
+import {DESCANSOS, PADRAO, comGesto, comPosicao, ehPadrao, gestoDe} from './modulos/escolhas.js';
 import {conferirTela, pintarTela, silhueta} from './modulos/previa.js';
 import {LADO_DA_TELA, MAIOR, MENOR} from './modulos/tamanho.js';
 import {criarAparelho, tamanho} from './modulos/aparelho.js';
@@ -279,7 +279,7 @@ const sessao = criarSessao(memoria, mesa, {
 });
 el('nome').oninput = () => { mesa.digitar(el('nome').value); lembrar(); };
 
-// ---- Na placa: o tamanho, os gestos e o descanso do personagem em cena ----
+// ---- Na placa: o tamanho, a posição, os gestos e o descanso do personagem em cena ----
 
 const vezes = decimos => (decimos / 10).toLocaleString('pt-BR', {minimumFractionDigits: 1}) + '×';
 const AVISOS = {cortado: 'Vai ser cortado', alto: 'Vai encostar nos textos do alto', legenda: 'Vai encostar na legenda'};
@@ -305,7 +305,7 @@ function pintarPrevia(quadro, sempre = false) {
     if (!medidasDaPlaca || !quadro || (quadro === naPrevia && !sempre))
         return;
     naPrevia = quadro;
-    el('previa').getContext('2d').putImageData(new ImageData(pintarTela(medidasDaPlaca.caixa, quadro, mesa.estado().escolhas.decimos), LADO_DA_TELA, LADO_DA_TELA), 0, 0);
+    el('previa').getContext('2d').putImageData(new ImageData(pintarTela(medidasDaPlaca.caixa, quadro, mesa.estado().escolhas), LADO_DA_TELA, LADO_DA_TELA), 0, 0);
 }
 // A cada quadro do palco. A prévia repete o momento da placa que ele mostra e, no resto do tempo, fica no gesto de parado.
 function acompanharPalco({acao, quadro, direcao}) {
@@ -323,13 +323,16 @@ function mostrarMomento(chave) {
     palco?.demonstrar(acao(chave), acao('parado'));
 }
 
-function mostrarTamanho({decimos}) {
+const direcaoDa = (v, mais, menos) => v ? `${Math.abs(v)} para ${v > 0 ? mais : menos}` : '';
+function mostrarLugar(escolhas) {
+    const {decimos, x, y} = escolhas;
+    el('valorDaPosicao').textContent = [direcaoDa(x, 'a direita', 'a esquerda'), direcaoDa(y, 'baixo', 'cima')].filter(Boolean).join(', ') || 'no centro';
     el('tamanho').value = String(decimos);
     el('tamanho').setAttribute('aria-valuetext', vezes(decimos));
     el('valorDoTamanho').textContent = vezes(decimos);
     if (!medidasDaPlaca)
         return;
-    const achados = conferirTela(medidasDaPlaca.caixa, medidasDaPlaca.silhuetas, decimos);
+    const achados = conferirTela(medidasDaPlaca.caixa, medidasDaPlaca.silhuetas, escolhas);
     el('avisosDaPrevia').replaceChildren(...Object.entries(AVISOS).filter(([aviso]) => achados[aviso].length).map(([aviso, frase]) => {
         const nomes = achados[aviso].map(m => MOMENTOS.find(x => x.chave === m).nome), total = Object.keys(medidasDaPlaca.silhuetas).length;
         return no('li', {title: nomes.join(', '), textContent: `${frase} em ${nomes.length === total ? 'todos os momentos' :
@@ -362,7 +365,7 @@ function mostrarAjustes(novo, antigo) {
     }
     el('descanso').value = String(escolhas.descansoS);
     el('voltarAoPadrao').disabled = ehPadrao(escolhas);
-    mostrarTamanho(escolhas);
+    mostrarLugar(escolhas);
     lembrar();
 }
 function acertarMomento(item, escolhas) {
@@ -398,6 +401,35 @@ for (let inteiro = Math.ceil(MENOR / 10); inteiro * 10 <= MAIOR; inteiro++) {
     el('inteiros').append(marca);
 }
 el('tamanho').oninput = () => escolher({...mesa.estado().escolhas, decimos: Number(el('tamanho').value)});
+// A posição anda de dois em dois pixels da tela da placa, com as setas, os botões ou arrastando na prévia.
+const mover = (dx, dy) => { const {escolhas} = mesa.estado(); escolher(comPosicao(escolhas, escolhas.x + dx, escolhas.y + dy)); };
+const SETAS = {ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowRight: [1, 0]};
+for (const [tecla, seta, nome] of [['ArrowLeft', '←', 'a esquerda'], ['ArrowUp', '↑', 'cima'], ['ArrowDown', '↓', 'baixo'], ['ArrowRight', '→', 'a direita']])
+    el('mover').append(botao(seta, () => mover(...SETAS[tecla].map(v => v * 4)), {ariaLabel: `Mover para ${nome}`, title: `Mover para ${nome}`}));
+el('mover').append(botao('Centralizar', () => escolher(comPosicao(mesa.estado().escolhas, 0, 0))));
+el('previa').onkeydown = evento => {
+    if (!SETAS[evento.key] || evento.ctrlKey || evento.altKey || evento.metaKey)
+        return;
+    evento.preventDefault();
+    mover(...SETAS[evento.key].map(v => v * (evento.shiftKey ? 20 : 2)));
+};
+let arrasto = null;   // onde o arrasto começou e a posição que o personagem tinha
+el('previa').onpointerdown = evento => {
+    if (evento.button)
+        return;
+    const {x, y} = mesa.estado().escolhas;
+    arrasto = {deX: evento.clientX, deY: evento.clientY, x, y, escala: LADO_DA_TELA / el('previa').getBoundingClientRect().width};
+    el('previa').setPointerCapture(evento.pointerId);
+};
+el('previa').onpointermove = evento => {
+    if (!arrasto)
+        return;
+    const {escolhas} = mesa.estado();
+    const nova = comPosicao(escolhas, arrasto.x + (evento.clientX - arrasto.deX) * arrasto.escala, arrasto.y + (evento.clientY - arrasto.deY) * arrasto.escala);
+    if (nova.x !== escolhas.x || nova.y !== escolhas.y)
+        escolher(nova);
+};
+el('previa').onpointerup = el('previa').onpointercancel = () => { arrasto = null; };
 for (const s of DESCANSOS)
     el('descanso').add(new Option(s ? `${s} segundos` : 'Nunca', String(s)));
 el('descanso').onchange = () => escolher({...mesa.estado().escolhas, descansoS: Number(el('descanso').value)});
@@ -680,8 +712,8 @@ const aparelho = criarAparelho({serial: navigator.serial, tela: {
 
 // O arquivo do que está no palco, conferido quadro a quadro com o que o palco mostra.
 function arquivoDoPalco(nome) {
-    const {personagem, pacote: {unidadeMs}, escolhas: {decimos, descansoS, momentos: trocados}} = mesa.estado(), momentos = momentosDaPlaca(trocados);
-    const {bytes, reduzidas} = gerarArquivo({nome, personagem, unidadeMs, gestos: GESTOS_DA_PLACA, momentos, decimos, descansoS});
+    const {personagem, pacote: {unidadeMs}, escolhas: {decimos, x, y, descansoS, momentos: trocados}} = mesa.estado(), momentos = momentosDaPlaca(trocados);
+    const {bytes, reduzidas} = gerarArquivo({nome, personagem, unidadeMs, gestos: GESTOS_DA_PLACA, momentos, decimos, x, y, descansoS});
     const {forma, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, momentos, unidadeMs);
     if (forma || (longe && !reduzidas.length))
         throw new ErroDoPacote('O arquivo para a placa não ficou igual ao palco, e por isso não foi enviado.');

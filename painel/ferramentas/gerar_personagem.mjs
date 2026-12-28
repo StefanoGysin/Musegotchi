@@ -1,6 +1,6 @@
 // Gera o arquivo de personagem da placa a partir de um pacote de peças e de uma montagem exportada pelo painel.
 // Uso: node painel/ferramentas/gerar_personagem.mjs <pacote.zip> <montagem.json> <saida.mgp> [--nome "Nome"] [--ampliacao 2.3]
-// O tamanho, os gestos e o descanso são os da montagem. As opções valem por cima.
+// O tamanho, a posição, os gestos e o descanso são os da montagem. As opções valem por cima.
 // Antes de gravar, remonta cada quadro só com o arquivo e compara com o do painel. Se algum não bater, não grava.
 import {openAsBlob} from 'node:fs';
 import {readFile, writeFile} from 'node:fs/promises';
@@ -29,7 +29,7 @@ try {
     const nome = opcoes.nome === undefined ? montagem.nome : limparNome(opcoes.nome);
     const decimos = pedido ?? escolhas.decimos, momentos = momentosDaPlaca(escolhas.momentos);
     const {bytes, faltas, reduzidas} = gerarArquivo({nome, personagem, unidadeMs: pacote.unidadeMs, gestos: GESTOS_DA_PLACA, momentos,
-        decimos, descansoS: escolhas.descansoS});
+        decimos, x: escolhas.x, y: escolhas.y, descansoS: escolhas.descansoS});
 
     const {quadros, forma, perto, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, momentos, pacote.unidadeMs);
     if (forma || (longe && !reduzidas.length))

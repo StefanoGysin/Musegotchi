@@ -1,5 +1,5 @@
 // A prévia da tela redonda da placa: o que o personagem ocupa nela em cada momento, os avisos e os pixels de um quadro.
-// Só cálculo. O lugar e a ampliação são os de tamanho.js, que a placa repete.
+// Só cálculo. O lugar e a ampliação são os de tamanho.js, que a placa repete. onde é {decimos, x, y}, como nas escolhas.
 import {LADO_DA_TELA, comecoDe, lugarNaTela, origemDe} from './tamanho.js';
 
 // Os textos da tela inicial da 1.75C, em pixels dela, como [esquerda, topo, direita, base], sem o fim.
@@ -30,8 +30,8 @@ export function silhueta(quadros) {
 }
 
 // Que momentos ficam cortados e quais encostam nos textos: {cortado: [], alto: [], legenda: []}, com as chaves de silhuetas.
-export function conferirTela(caixa, silhuetas, decimos) {
-    const lugar = lugarNaTela(caixa, decimos), [jx, jy] = lugar.janela, achados = {cortado: [], alto: [], legenda: []};
+export function conferirTela(caixa, silhuetas, onde) {
+    const {decimos} = onde, lugar = lugarNaTela(caixa, onde), [jx, jy] = lugar.janela, achados = {cortado: [], alto: [], legenda: []};
     const meio = (LADO_DA_TELA - 1) / 2, raio = LADO_DA_TELA / 2;
     for (const [momento, s] of Object.entries(silhuetas)) {
         const tem = {cortado: false, alto: false, legenda: false};
@@ -54,8 +54,8 @@ export function conferirTela(caixa, silhuetas, decimos) {
 }
 
 // Os pixels da tela inteira com um quadro {imagem, origem} do montador, sobre preto, em RGBA.
-export function pintarTela(caixa, {imagem, origem}, decimos) {
-    const {janela: [jx, jy], x, y, w, h} = lugarNaTela(caixa, decimos), tela = new Uint8ClampedArray(LADO_DA_TELA ** 2 * 4);
+export function pintarTela(caixa, {imagem, origem}, onde) {
+    const {decimos} = onde, {janela: [jx, jy], x, y, w, h} = lugarNaTela(caixa, onde), tela = new Uint8ClampedArray(LADO_DA_TELA ** 2 * 4);
     for (let i = 3; i < tela.length; i += 4)
         tela[i] = 255;
     if (!imagem)

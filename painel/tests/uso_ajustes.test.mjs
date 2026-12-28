@@ -18,11 +18,12 @@ async function comPersonagem(id = '9001', navegador = criarNavegador(), opcoes =
 const mudar = (a, id, valor, evento = 'change') => { a.$(id).value = String(valor); a.$(id).disparar(evento); };
 const tamanho = (a, decimos) => mudar(a, '#tamanho', decimos, 'input');
 const gesto = (a, momento) => a.$('#gesto-' + momento);
-const escolhido = a => [a.$('#valorDoTamanho').textContent, a.$('#descanso').value, ...MOMENTOS.map(m => gesto(a, m.chave).value)].join(' ');
+const escolhido = a => [a.$('#valorDoTamanho').textContent, a.$('#valorDaPosicao').textContent, a.$('#descanso').value, ...MOMENTOS.map(m => gesto(a, m.chave).value)].join(' ');
 const ver = (a, momento) => a.$(`.momento[data-momento="${momento}"] > button`);
 const avisos = a => a.$('#avisosDaPrevia').children.map(l => l.textContent);
-const PADRAO = '2,0× 15 parado sentar preparar conjurar andar dano morrer pegar ataque1', MUDADO = '2,3× 0 parado sentar preparar conjurar andar dano morrer andar ataque1';
-const mudarTudo = a => { tamanho(a, 23); mudar(a, '#gesto-toque', 'andar'); mudar(a, '#descanso', 0); };
+const PADRAO = '2,0× no centro 15 parado sentar preparar conjurar andar dano morrer pegar ataque1', MUDADO = '2,3× 8 para a direita, 4 para cima 0 parado sentar preparar conjurar andar dano morrer andar ataque1';
+const mover = (a, para) => a.$('#mover').children.find(b => b.textContent === para).click();
+const mudarTudo = a => { tamanho(a, 23); mover(a, '→'); mover(a, '→'); mover(a, '↑'); mudar(a, '#gesto-toque', 'andar'); mudar(a, '#descanso', 0); };
 
 test('a área só aparece com um personagem em cena, com os nove momentos, e volta ao padrão', async () => {
     const a = await comPersonagem(null);
@@ -80,7 +81,7 @@ test('o arquivo enviado leva as escolhas, mudar não envia nada, e a página lem
     a.$('#enviar').click();
     await esperar(() => /está na placa/.test(a.mensagem()), 'enviar');
     const x = lerArquivo(placa.itens[0].corpo), toque = x.gestos[x.momentos.toque.gesto];
-    assert.deepEqual([x.decimos, x.descansoS, toque.nome, toque.modo], [23, 0, 'andar', 'umaVez']);
+    assert.deepEqual([x.decimos, x.x, x.y, x.descansoS, toque.nome, toque.modo], [23, 8, -4, 0, 'andar', 'umaVez']);
     await a.sossego();
     assert.equal(lembrete(), '');
     const pedidos = placa.pedidos.length;
@@ -132,6 +133,32 @@ test('um personagem que some só na primeira pose não quebra a área', async ()
     assert.equal(a.$('.momento[data-momento="parado"] > small').hidden, false);
     mudar(a, '#gesto-parado', 'andar');
     assert.equal(a.$('.momento[data-momento="parado"] > small').hidden, true);
+});
+
+test('a posição muda arrastando, pelas setas do teclado e pelos botões', async () => {
+    const a = await comPersonagem(), previa = a.$('#previa'), onde = () => a.$('#valorDaPosicao').textContent, tecla = (key, resto) => previa.disparar('keydown', {key, ...resto});
+    // A prévia tem metade do tamanho da tela da placa: 10 pixels de arrasto são 20 lá.
+    previa.disparar('pointermove', {clientX: 50, clientY: 50});
+    assert.equal(onde(), 'no centro', 'passar o mouse sem apertar não move');
+    previa.disparar('pointerdown', {button: 0, pointerId: 1, clientX: 100, clientY: 100});
+    previa.disparar('pointermove', {clientX: 90, clientY: 125});
+    previa.disparar('pointermove', {clientX: 110, clientY: 115});
+    previa.disparar('pointerup');
+    previa.disparar('pointermove', {clientX: 0, clientY: 0});
+    assert.equal(onde(), '20 para a direita, 30 para baixo');
+    tecla('ArrowLeft');
+    tecla('ArrowUp', {shiftKey: true});
+    assert.equal(onde(), '18 para a direita, 10 para baixo');
+    tecla('Tab');
+    mover(a, 'Centralizar');
+    assert.deepEqual([onde(), a.$('#voltarAoPadrao').disabled], ['no centro', true]);
+    for (let i = 0; i < 12; i++)
+        tecla('ArrowRight', {shiftKey: true});
+    assert.equal(onde(), '200 para a direita');
+    assert.deepEqual(avisos(a), []);
+    for (let i = 0; i < 12; i++)
+        tecla('ArrowDown', {shiftKey: true});
+    assert.match(avisos(a).join(), /Vai ser cortado/);
 });
 
 test('Ver mostra o momento no palco como a placa toca, e trocar o gesto já mostra', async () => {

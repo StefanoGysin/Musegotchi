@@ -137,6 +137,10 @@ static void recusar_conteudo_invalido(void)
     recusar(72, 2, 0x0104, "medidas");      // 4,1
     recusar(72, 2, 5, "medidas");
     recusar(72, 2, 0x0a02, "medidas");      // dez décimos
+    for (int campo = 100; campo < 104; campo += 2) {
+        recusar((size_t)campo, 2, 201, "medidas");
+        recusar((size_t)campo, 2, (uint16_t)-201, "medidas");
+    }
     for (int campo = 76; campo < 84; campo += 2) {
         recusar((size_t)campo, 2, ler16(original, (size_t)campo) + 1, "contagens");
     }
@@ -236,7 +240,12 @@ static void conferir_tamanho(void)
         memcpy(b + 72, casos[i], 2);
         refazer_crcs(b);
         assert(!pers_abrir(b, tamanho, &p) && p.cab.decimos == casos[i][2]);
+        assert(!p.cab.desvio_x && !p.cab.desvio_y);   // o arquivo de antes do desvio tem zero nele
     }
+    const int16_t desvio[] = {-200, 46};
+    memcpy(b + 100, desvio, sizeof(desvio));
+    refazer_crcs(b);
+    assert(!pers_abrir(b, tamanho, &p) && p.cab.desvio_x == -200 && p.cab.desvio_y == 46);
     free(b);
 }
 

@@ -17,8 +17,9 @@ typedef struct {
     int16_t largura, altura;   // o tamanho dela, ampliada
 } pers_lugar_t;
 
-// O personagem fica centrado pela caixa, e o que passar da tela é cortado dos dois lados. decimos é o tamanho vezes dez.
-pers_lugar_t pers_lugar(const pers_caixa_t *caixa, int decimos, int tela_largura, int tela_altura);
+// O personagem fica centrado pela caixa e sai do centro pelos desvios, em pixels da tela, de até PERS_DESVIO_MAXIMO. O que
+// passar da tela é cortado. decimos é o tamanho vezes dez.
+pers_lugar_t pers_lugar(const pers_caixa_t *caixa, int decimos, int desvio_x, int desvio_y, int tela_largura, int tela_altura);
 
 // O pixel do personagem que cobre o pixel d da imagem ampliada. Só depende de d: um pedaço redesenhado sai igual ao inteiro.
 static inline int pers_origem(int d, int decimos) { return d * 10 / decimos; }

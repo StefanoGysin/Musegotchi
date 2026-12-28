@@ -26,8 +26,8 @@ test('a tela pintada é o quadro do arquivo ampliado no lugar da placa', () => {
     const momentos = momentosDaPlaca(), arquivo = lerArquivo(gerarArquivo({nome: 'x', ...dados, momentos}).bytes), {caixa} = arquivo, g = arquivo.gestos[arquivo.momentos.respondendo.gesto];
     const [quadro] = montar(personagem, 8, 'repetir', 25), doArquivo = remontar(arquivo, arquivo.quadros[g.quadro]);
     assert.deepEqual(quadro.origem, doArquivo.origem);
-    for (const decimos of [10, 15, 20, 23, 40]) {
-        const tela = pintarTela(caixa, quadro, decimos), {janela, x, y, w, h} = lugarNaTela(caixa, decimos);
+    for (const [decimos, desvioX, desvioY] of [[10, 0, 0], [15, 0, 0], [20, 0, 0], [23, 0, 0], [40, 0, 0], [20, 60, -44], [23, -200, 200]]) {
+        const onde = {decimos, x: desvioX, y: desvioY}, tela = pintarTela(caixa, quadro, onde), {janela, x, y, w, h} = lugarNaTela(caixa, onde);
         assert.equal(tela.length, LADO_DA_TELA ** 2 * 4);
         let vistos = 0;
         for (let ty = 0; ty < LADO_DA_TELA; ty++)
@@ -41,25 +41,25 @@ test('a tela pintada é o quadro do arquivo ampliado no lugar da placa', () => {
                 else if (!dentro)
                     assert.deepEqual([...tela.subarray(para, para + 4)], [0, 0, 0, 255]);
             }
-        assert.ok(vistos > 50 * decimos / 10);
+        assert.ok(vistos > 50 * decimos / 10, `${decimos} ${desvioX} ${desvioY}`);
     }
-    assert.ok(pintarTela(caixa, {imagem: null, origem: null}, 20).every((v, i) => v === (i % 4 === 3 ? 255 : 0)), 'o quadro sem imagem deixa a tela preta');
+    assert.ok(pintarTela(caixa, {imagem: null, origem: null}, {decimos: 20}).every((v, i) => v === (i % 4 === 3 ? 255 : 0)), 'o quadro sem imagem deixa a tela preta');
 });
 
 test('avisa do corte quando sai da tela redonda, e não antes', () => {
     // Um quadrado de lado L cabe no círculo de 466 enquanto a diagonal não passa dele: L até 329.
     for (const [lado, decimos, cortado] of [[100, 32, false], [100, 34, true], [164, 20, false], [168, 20, true], [320, 10, false], [500, 10, true]]) {
         const [caixa, silhuetas] = quadrado(lado);
-        assert.equal(conferirTela(caixa, silhuetas, decimos).cortado.length > 0, cortado, `${lado} em ${decimos}`);
+        assert.equal(conferirTela(caixa, silhuetas, {decimos}).cortado.length > 0, cortado, `${lado} em ${decimos}`);
     }
 });
 
 test('avisa quando encosta nos textos, pelo que cada momento mostra e não pela caixa', () => {
     const [caixa] = quadrado(230), [, topo, , fundo] = caixa, ponto = (x, y) => silhueta([[{...cheia(2, 2), x, y}]]);
-    const altura = v => Math.floor((v - lugarNaTela(caixa, 20).y) / 2) + topo;
+    const altura = v => Math.floor((v - lugarNaTela(caixa, {decimos: 20}).y) / 2) + topo;
     const silhuetas = {parado: ponto(0, 0), ouvindo: ponto(0, altura(TEXTOS.alto[1][1] + 4)), erro: ponto(0, altura(TEXTOS.legenda[0][1] + 4)), toque: ponto(-110, altura(TEXTOS.alto[1][1] + 4))};
     assert.ok(fundo > altura(TEXTOS.legenda[0][1] + 4));
-    const achados = conferirTela(caixa, silhuetas, 20);
+    const achados = conferirTela(caixa, silhuetas, {decimos: 20});
     assert.deepEqual([achados.alto, achados.legenda], [['ouvindo'], ['erro']]);
 });
 
@@ -80,9 +80,23 @@ test('a silhueta junta todos os quadros do momento, sem os outros movimentos do 
 
 test('a conta do lugar: centrado, em posição par e dentro da tela em todos os tamanhos', () => {
     for (let decimos = 10; decimos <= 40; decimos++) {
-        const {janela: [a, b, c, d], x, y, w, h} = lugarNaTela([-73, -160, 73, 24], decimos);
+        const {janela: [a, b, c, d], x, y, w, h} = lugarNaTela([-73, -160, 73, 24], {decimos});
         assert.ok(x % 2 === 0 && y % 2 === 0 && x >= 0 && y >= 0 && x + w <= 466 && y + h <= 466);
         assert.ok(Math.abs(x + w / 2 - 233) <= 1.5 && Math.abs(y + h / 2 - 233) <= 1.5);
         assert.deepEqual([w, h], [comecoDe(c - a, decimos), comecoDe(d - b, decimos)]);
     }
+});
+
+test('mover leva o personagem para o lado pedido, mostra o que o corte escondia e muda os avisos', () => {
+    // Cabe na tela: anda exatamente o pedido.
+    const pequena = [-20, -40, 20, 0], centro = lugarNaTela(pequena, {decimos: 20}), movido = lugarNaTela(pequena, {decimos: 20, x: 60, y: -44});
+    assert.deepEqual([movido.x - centro.x, movido.y - centro.y, movido.janela], [60, -44, centro.janela]);
+    // Não cabe: descer mostra a cabeça, que estava cortada, e esconde o pé.
+    const alta = [-40, -300, 40, 0], [, topo, , pe] = lugarNaTela(alta, {decimos: 20}).janela, abaixo = lugarNaTela(alta, {decimos: 20, y: 60}).janela;
+    assert.ok(abaixo[1] === topo - 30 && abaixo[3] === pe - 30, `${topo} ${pe} ${abaixo}`);
+    // Um personagem que não encostava em nada passa a ser cortado na borda redonda.
+    const [caixa, silhuetas] = quadrado(60);
+    assert.deepEqual(conferirTela(caixa, silhuetas, {decimos: 20}).cortado, []);
+    assert.deepEqual(conferirTela(caixa, silhuetas, {decimos: 20, x: 180}).cortado, ['parado']);
+    assert.deepEqual(conferirTela(caixa, silhuetas, {decimos: 20, y: 140}).legenda, ['parado']);
 });

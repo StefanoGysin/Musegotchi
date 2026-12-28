@@ -81,6 +81,15 @@ test('o tamanho vai com os décimos no byte seguinte, e o inteiro fica como semp
     assert.deepEqual([...a.keys()].filter(i => a[i] !== b[i]).filter(i => i !== 73 && i < 252), []);
 });
 
+test('a posição vai em pixels da tela, e no centro o arquivo é o de sempre', async () => {
+    const personagem = await vestir(CASOS['sem cabeça']), com = resto => gerar(personagem, resto).bytes, a = com({}), b = com({x: -200, y: 46});
+    assert.deepEqual([...a.slice(100, 252)].filter(Boolean), []);
+    assert.deepEqual([lerArquivo(b).x, lerArquivo(b).y], [-200, 46]);
+    assert.deepEqual([...a.keys()].filter(i => a[i] !== b[i] && (i < 100 || i > 103) && i < 252), []);
+    for (const onde of [{x: 202}, {y: -202}, {x: 1.5}, {y: '2'}])
+        assert.throws(() => com(onde), ErroDeArquivo, JSON.stringify(onde));
+});
+
 test('qualquer gesto em qualquer momento: o curto se repete no longo, e o contínuo dá uma volta no curto', async () => {
     const personagem = await vestir(CASOS['todas as camadas, com razões 2 e 3']);
     for (const {chave: momento, longo} of MOMENTOS)
@@ -170,11 +179,11 @@ test('o comando grava o arquivo conferido e, no erro, não deixa nada', async ()
         assert.match(certo.texto, /quadros iguais aos do painel/);
         assert.equal(lerArquivo(new Uint8Array(await readFile(saida))).nome, 'Outro nome');
         // As escolhas da montagem valem, e as opções do comando, por cima delas.
-        const escolhas = {decimos: 23, momentos: {toque: 'ataque2'}, descansoS: 0}, lido = async () => lerArquivo(new Uint8Array(await readFile(saida)));
+        const escolhas = {decimos: 23, x: 12, y: -30, momentos: {toque: 'ataque2'}, descansoS: 0}, lido = async () => lerArquivo(new Uint8Array(await readFile(saida)));
         await writeFile(json, textoDeExportacao(criarMontagem('Bloco', {base: '9001', cabeca: null, chapeus: []}, pacote.entradas, escolhas)));
         assert.equal(rodar(zip, json, saida).codigo, 0);
         const a = await lido();
-        assert.deepEqual([a.decimos, a.descansoS, a.gestos[a.momentos.toque.gesto].nome], [23, 0, 'ataque2']);
+        assert.deepEqual([a.decimos, a.x, a.y, a.descansoS, a.gestos[a.momentos.toque.gesto].nome], [23, 12, -30, 0, 'ataque2']);
         const porCima = rodar(zip, json, saida, '--ampliacao', '3.5');
         assert.equal(porCima.codigo, 0, porCima.texto);
         assert.deepEqual([(await lido()).decimos, (await lido()).descansoS], [35, 0]);

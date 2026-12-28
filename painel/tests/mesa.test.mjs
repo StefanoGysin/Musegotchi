@@ -283,7 +283,7 @@ test('uma abertura que perdeu a vez para uma montagem importada não diz que abr
 
 // ---- As escolhas para a placa ----
 
-const GRANDE = {decimos: 30, momentos: {toque: 'andar'}, descansoS: 0};
+const GRANDE = {decimos: 30, x: 12, y: -30, momentos: {toque: 'andar'}, descansoS: 0};
 
 test('as escolhas acompanham o personagem ao salvar, abrir outro, trocar de peça e voltar', async () => {
     const m = montar();

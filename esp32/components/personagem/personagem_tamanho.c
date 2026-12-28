@@ -6,25 +6,46 @@ static int menor(int a, int b) { return a < b ? a : b; }
 
 static uint16_t trocar_bytes(uint16_t v) { return (uint16_t)(v << 8 | v >> 8); }
 
-// O canto da imagem num dos lados da tela. Fica em posição par: o painel só aceita janelas pares, e assim, no 2×, cada pixel
-// dobrado cai inteiro nelas. Nos outros tamanhos a placa cresce a janela até a borda par e redesenha o vizinho igual.
-static int16_t canto(int tela, int imagem)
+// O que aparece num dos lados da tela: os pixels do personagem de a até antes de b, com o primeiro em inicio.
+typedef struct {
+    int a, b, inicio;
+} trecho_t;
+
+// c0 e c1 são o começo e o fim da caixa neste lado. O início fica em posição par: o painel só aceita janelas pares, e assim,
+// no 2×, cada pixel dobrado cai inteiro nelas. Nos outros tamanhos a placa cresce a janela até a borda par e redesenha o
+// vizinho igual.
+static trecho_t encaixar(int c0, int c1, int decimos, int desvio, int tela)
 {
-    const int c = tela / 2 - imagem / 2;
-    return (int16_t)(c - (c & 1));
+    // Centrado, com o que cabe na tela.
+    const int n = menor(c1 - c0, pers_origem(tela, decimos));
+    trecho_t t = {.a = (c0 + c1 - n) / 2};
+    t.inicio = tela / 2 - pers_comeco(n, decimos) / 2;
+    t.inicio += desvio - (t.inicio & 1);
+    if (t.inicio < 0) {
+        // Saem os pixels que passaram da borda, inclusive o que ficou pela metade.
+        const int saem = pers_origem(-t.inicio - 1, decimos) + 1;
+        t.a += saem;
+        t.inicio += pers_comeco(saem, decimos);
+    } else {
+        // Do outro lado, aparece o que o corte escondia.
+        const int entram = menor(t.a - c0, pers_origem(t.inicio, decimos));
+        t.a -= entram;
+        t.inicio -= pers_comeco(entram, decimos);
+    }
+    t.inicio -= t.inicio & 1;
+    t.b = menor(c1, t.a + pers_origem(tela - t.inicio, decimos));
+    return t;
 }
 
-pers_lugar_t pers_lugar(const pers_caixa_t *caixa, int decimos, int tela_largura, int tela_altura)
+pers_lugar_t pers_lugar(const pers_caixa_t *caixa, int decimos, int desvio_x, int desvio_y, int tela_largura, int tela_altura)
 {
-    const int w = menor(caixa->x1 - caixa->x0, pers_origem(tela_largura, decimos)), h = menor(caixa->y1 - caixa->y0, pers_origem(tela_altura, decimos));
-    const int x0 = (caixa->x0 + caixa->x1 - w) / 2, y0 = (caixa->y0 + caixa->y1 - h) / 2;
-    const int largura = pers_comeco(w, decimos), altura = pers_comeco(h, decimos);
+    const trecho_t h = encaixar(caixa->x0, caixa->x1, decimos, desvio_x, tela_largura), v = encaixar(caixa->y0, caixa->y1, decimos, desvio_y, tela_altura);
     return (pers_lugar_t){
-        .janela = {(int16_t)x0, (int16_t)y0, (int16_t)(x0 + w), (int16_t)(y0 + h)},
-        .x = canto(tela_largura, largura),
-        .y = canto(tela_altura, altura),
-        .largura = (int16_t)largura,
-        .altura = (int16_t)altura,
+        .janela = {(int16_t)h.a, (int16_t)v.a, (int16_t)h.b, (int16_t)v.b},
+        .x = (int16_t)h.inicio,
+        .y = (int16_t)v.inicio,
+        .largura = (int16_t)pers_comeco(h.b - h.a, decimos),
+        .altura = (int16_t)pers_comeco(v.b - v.a, decimos),
     };
 }
 

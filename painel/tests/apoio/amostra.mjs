@@ -47,15 +47,20 @@ export async function criarAmostra() {
 // Caixas menores e maiores que a tela, de lado par e ímpar, e com o pé dentro, na borda e fora delas.
 const CAIXAS = [[-1, -1, 0, 0], [-42, -98, 42, 7], [-73, -160, 73, 24], [-45, -140, 46, 11], [-60, -231, 57, -4], [3, -90, 120, 31], [-233, -233, 233, 233], [-300, -401, 201, 100]];
 
-// Uma linha por caixa e tamanho: a caixa, o tamanho em décimos, a janela, o lugar na tela e o CRC-32 dos números dos pixels
+// Centrado, em todos os tamanhos, e fora do centro em alguns.
+const DESVIOS = [[0, 0], [-200, 200], [46, -38], [151, 7]];
+
+// Uma linha por caixa, tamanho e desvio: a caixa, o tamanho em décimos, o desvio, a janela, o lugar na tela e o CRC-32 dos números dos pixels
 // do personagem que cobrem cada coluna e cada linha da imagem ampliada.
 export function listarTamanhos() {
     const crc = (n, decimos) => crc32(new Uint8Array(Uint16Array.from({length: n}, (_, d) => origemDe(d, decimos)).buffer)).toString(16).padStart(8, '0');
     let texto = '';
     for (const caixa of CAIXAS)
         for (let decimos = MENOR; decimos <= MAIOR; decimos++) {
-            const {janela, x, y, w, h} = lugarNaTela(caixa, decimos);
-            texto += [...caixa, decimos, ...janela, x, y, w, h, crc(w, decimos), crc(h, decimos)].join(' ') + '\n';
+            for (const [dx, dy] of (decimos - MENOR) % 3 ? DESVIOS.slice(0, 1) : DESVIOS) {
+                const {janela, x, y, w, h} = lugarNaTela(caixa, {decimos, x: dx, y: dy});
+                texto += [...caixa, decimos, dx, dy, ...janela, x, y, w, h, crc(w, decimos), crc(h, decimos)].join(' ') + '\n';
+            }
         }
     return texto;
 }

@@ -139,7 +139,7 @@ static void limpar_memoria(void)
 
 static pers_lugar_t lugar_de(const pers_cabecalho_t *c)
 {
-    return pers_lugar(&c->caixa, c->decimos, lv_display_get_horizontal_resolution(s_tela), lv_display_get_vertical_resolution(s_tela));
+    return pers_lugar(&c->caixa, c->decimos, c->desvio_x, c->desvio_y, lv_display_get_horizontal_resolution(s_tela), lv_display_get_vertical_resolution(s_tela));
 }
 
 // As telas guardam o personagem sem ampliar: um maior ocupa a mesma memória, ou menos, quando é cortado.
