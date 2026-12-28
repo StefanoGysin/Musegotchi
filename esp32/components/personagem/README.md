@@ -18,11 +18,13 @@ Cabeçalho:
 | 8 | u32 | tamanho do arquivo inteiro |
 | 12 | u32 | CRC-32 do corpo |
 | 16 | 48 bytes | nome em UTF-8, terminado em zero |
-| 64 | 4 × i16 | caixa de todos os quadros: esquerda, topo, direita e base, relativas ao pé. O fim fica de fora |
-| 72 | u8 | ampliação, de 1 a 4 |
+| 64 | 4 × i16 | caixa do personagem: esquerda, topo, direita e base, relativas ao pé. O fim fica de fora. O que passa dela não aparece |
+| 72 | u8 | tamanho na tela, a parte inteira |
+| 73 | u8 | tamanho na tela, os décimos, de 0 a 9. O tamanho inteiro vai de 1,0 a 4,0 |
 | 74 | u16 | segundos sem conversa nem toque até o descanso. 0 é nunca |
 | 76 | 4 × u16 | quantas paletas, imagens, gestos e momentos |
 | 84 | 4 × u32 | quantas cores, quadros, partes e bytes de pixels |
+| 100 | 2 × i16 | quanto sai do centro da tela, para a direita e para baixo, em pixels dela, de -200 a 200 |
 | 252 | u32 | CRC-32 dos bytes 0 a 251 |
 
 O resto do cabeçalho é zero. O pé é o ponto de apoio do personagem, a origem (0, 0) de todas as posições.
@@ -40,6 +42,8 @@ As tabelas do corpo vêm nesta ordem, uma colada na outra. O lugar de cada uma s
 | Momentos | 4 | u16 gesto (0xFFFF é nenhum), u8 modo (0xFF é o do gesto), u8 zero |
 | Pixels | | as imagens, uma atrás da outra |
 
+- **Tamanho.** 2 e 3 são 2,3×. Um firmware de antes dos décimos lê só a parte inteira, e um de antes da
+  posição centra o personagem.
 - **Pixels.** Cada linha da imagem começa com u8 de quantos trechos ela tem. Cada trecho é u8 de quantos pixels pular,
   u8 de quantos vêm e o índice de cada um na paleta. O transparente não é guardado. Uma imagem tem até 510 pixels de lado.
 - **Partes.** Entram na ordem, da de trás para a da frente. Cor, escala e giro já vêm aplicados.
@@ -127,13 +131,16 @@ O personagem entra no lugar do rosto do Muse, que deixa de ser calculado. Os tex
 os da Meta. Com o rosto do Muse escolhido, ou sem personagem que sirva, a tela fica como ela a fez.
 
 - **Momentos.** O que o Muse está fazendo decide o gesto. Com ele parado, valem o toque e, depois do tempo do arquivo sem
-  conversa nem toque, o descanso. O painel grava 15 segundos. Ele só aparece se a tela continuar acesa até lá.
+  conversa nem toque, o descanso. Ele só aparece se a tela continuar acesa até lá.
 - **Toque.** Um toque responde na hora, e outro em até 0,4 s troca pelo gesto de toque duplo. Segurar abre a lista, que
   fecha sozinha se a conversa começar, se a página mudar ou depois de 20 s sem toque.
 - **Envio.** Enquanto um personagem chega pelo cabo, uma seta e a porcentagem aparecem embaixo, à esquerda. Na pausa, a seta
   vira o sinal de pausa. A lista aberta se refaz quando algum entra ou sai.
 - **Memória.** Só o escolhido fica na PSRAM, e o anterior é solto antes. Ele só carrega se depois sobrar 1,2 MB, porque a
   conversa precisa disso. No boot, antes do Wi-Fi, a conta reserva mais 700 KB.
+- **Lugar e tamanho.** O personagem fica centrado pela caixa do arquivo, sai do centro pelo que o arquivo diz e é cortado no que
+  passar da tela. O pixel `d` da imagem ampliada mostra o pixel `d × 10 / décimos` do personagem, sem mistura de cores. A
+  conta só depende do lugar do pixel, e por isso um pedaço redesenhado sai igual ao inteiro. A prévia do painel faz a mesma.
 - **Tempo.** Uma tarefa de prioridade baixa monta os quadros adiantados, e só o que mudou é redesenhado, na hora do quadro.
   Se faltar processador, o personagem pula quadros. Fora da vista ou com a tela apagada, ele para.
 
@@ -144,6 +151,7 @@ levar para outra placa pede mudar `personagem.c`. O formato e a guarda não depe
 | Arquivo | O que faz |
 |---|---|
 | `personagem_formato.c` | confere e monta, em C puro |
+| `personagem_tamanho.c` | o lugar na tela e a ampliação, em C puro |
 | `personagem_envio.c` | escolhe o lugar, ordena os pedaços e desiste do envio parado, em C puro |
 | `personagem_guarda.c` | acha, lê, grava e apaga os arquivos na flash e lembra a escolha |
 | `personagem_cabo.c` | entende os comandos do painel e responde |
@@ -155,6 +163,7 @@ levar para outra placa pede mudar `personagem.c`. O formato e a guarda não depe
 
 O envio tem teste de host, `esp32/tests/test_personagem_envio.py`, contra uma flash de mentira que falha em cada operação.
 
-O leitor tem teste de host, `esp32/tests/test_personagem_formato.py`, que abre a amostra de
-`esp32/tests/vectors/personagem/`. A amostra é de um personagem inventado, gerada pelo painel com
+O leitor e a conta do tamanho têm testes de host, `esp32/tests/test_personagem_formato.py` e
+`test_personagem_tamanho.py`, que abrem a amostra de `esp32/tests/vectors/personagem/`. O segundo compara o lugar e os pixels
+com os do painel. A amostra é de um personagem inventado, gerada pelo painel com
 `node painel/tests/apoio/amostra.mjs esp32/tests/vectors/personagem`, na raiz do repositório.

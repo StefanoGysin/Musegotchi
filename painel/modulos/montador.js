@@ -35,6 +35,20 @@ export function desenharClipes(peca, clipes) {
     }));
 }
 
+// Cada clipe com cor, escala, giro e recorte já aplicados. Fica guardado enquanto a peça existir.
+const prontos = new WeakMap();
+
+// Os desenhos de um quadro de planejar, na ordem: [{peca, clipe, imagem, x, y}], com o canto superior esquerdo relativo ao
+// pé. O clipe sem nada à vista fica de fora.
+export function desenhosDe(partes) {
+    return partes.flatMap(({peca, clipes, dx, dy}) => clipes.flatMap(clipe => {
+        if (!prontos.has(clipe))
+            prontos.set(clipe, desenharClipes(peca, [clipe]));
+        const {imagem, origem} = prontos.get(clipe);
+        return imagem ? [{peca, clipe, imagem, x: dx - origem[0], y: dy - origem[1]}] : [];
+    }));
+}
+
 // O que cada peça desenha num instante da linha do tempo, na ordem.
 function descrever({base, cabeca, chapeus}, acao, {ms, movimento: m, chapeus: indices}) {
     const pecas = new Map([['base', base], ['cabeca', cabeca], ...VAGAS.map(v => [v, chapeus[v]])].filter(([, p]) => p));

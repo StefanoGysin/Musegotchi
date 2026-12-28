@@ -80,6 +80,8 @@ class Elemento {
         this.disparar('close');
     }
     focus() {}
+    setPointerCapture() {}
+    getBoundingClientRect() { return {left: 0, top: 0, width: 233, height: 233}; }
     getContext() { return {putImageData() {}, drawImage() {}, clearRect() {}}; }
     todos() { return this.children.flatMap(c => [c, ...c.todos()]); }
     // Entende só o que a página e os testes usam: tag, #id, .classe, [data-x="y"], descendente e filho.
@@ -174,7 +176,7 @@ export async function abrirAba(navegador = criarNavegador(), {sessao = criarArma
     global.window = global;
     const palco = {abrirPalco(tela, fonte, opcoes) {
         const cena = {fonte, opcoes, tela, fechada: false, estado: {x: 0, y: 0, acao: 'parado', direcao: 0, olhar: 0, aviso: '', carregando: false, ...opcoes.inicial},
-            fechar() { this.fechada = true; }, tocar() {}, virar() {}, olhar() {}};
+            fechar() { this.fechada = true; }, tocar() {}, virar() {}, olhar() {}, demonstrar() {}};
         cenas.push(cena);
         return cena;
     }};

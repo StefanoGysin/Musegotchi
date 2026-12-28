@@ -28,6 +28,7 @@
 #include "personagem_guarda.h"
 #include "personagem_lista.h"
 #include "personagem_medida.h"
+#include "personagem_tamanho.h"
 
 #define NA_PSRAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
 // O que precisa sobrar de PSRAM. Numa conversa, a gravação da fala pega 480 mil bytes de uma vez e a conexão, uns 435 mil
@@ -82,8 +83,8 @@ static atomic_bool s_trocando = true;          // outro personagem está a camin
 static QueueHandle_t s_livres, s_prontas;
 static SemaphoreHandle_t s_soltou;
 static tela_t *s_telas;
-static pers_caixa_t s_janela;                  // o pedaço da caixa do personagem que cabe na tela
-static int s_ampliacao;
+static pers_lugar_t s_lugar;                   // que pedaço do personagem aparece, onde e de que tamanho
+static int s_decimos;                          // o tamanho vezes dez
 static uint32_t s_descanso_s;
 
 /* Um pedido do cabo por vez. Quem pede espera a resposta. */
@@ -120,8 +121,8 @@ static int64_t s_conversa, s_toque;
 
 /* ---- a tarefa: carregar, montar e conferir ---- */
 
-static int largura(void) { return s_janela.x1 - s_janela.x0; }
-static int altura(void) { return s_janela.y1 - s_janela.y0; }
+static int largura(void) { return s_lugar.janela.x1 - s_lugar.janela.x0; }
+static int altura(void) { return s_lugar.janela.y1 - s_lugar.janela.y0; }
 
 static void limpar_memoria(void)
 {
@@ -136,37 +137,39 @@ static void limpar_memoria(void)
     memset(&s_seq, 0, sizeof(s_seq));
 }
 
-// O quanto da caixa do personagem cabe na tela, sem ampliar.
-static int largura_na_tela(const pers_cabecalho_t *c) { return LV_MIN(c->caixa.x1 - c->caixa.x0, lv_display_get_horizontal_resolution(s_tela) / c->ampliacao); }
-static int altura_na_tela(const pers_cabecalho_t *c) { return LV_MIN(c->caixa.y1 - c->caixa.y0, lv_display_get_vertical_resolution(s_tela) / c->ampliacao); }
-static size_t memoria_de(const pers_cabecalho_t *c) { return c->tamanho + TELAS * (size_t)largura_na_tela(c) * altura_na_tela(c) * 2; }
+static pers_lugar_t lugar_de(const pers_cabecalho_t *c)
+{
+    return pers_lugar(&c->caixa, c->decimos, c->desvio_x, c->desvio_y, lv_display_get_horizontal_resolution(s_tela), lv_display_get_vertical_resolution(s_tela));
+}
+
+// As telas guardam o personagem sem ampliar: um maior ocupa a mesma memória, ou menos, quando é cortado.
+static size_t memoria_das_telas(const pers_lugar_t *l)
+{
+    return TELAS * (size_t)(l->janela.x1 - l->janela.x0) * (size_t)(l->janela.y1 - l->janela.y0) * 2;
+}
 
 bool personagem_cabe(const pers_cabecalho_t *c)
 {
-    return heap_caps_get_free_size(MALLOC_CAP_SPIRAM) + atomic_load(&s_ocupa) >= memoria_de(c) + PSRAM_LIVRE;
+    const pers_lugar_t lugar = lugar_de(c);
+    return heap_caps_get_free_size(MALLOC_CAP_SPIRAM) + atomic_load(&s_ocupa) >= c->tamanho + memoria_das_telas(&lugar) + PSRAM_LIVRE;
 }
 
 static carga_t carregar(int item)
 {
     const pers_cabecalho_t *c = &guarda_item(item)->cab;
     const int64_t inicio = esp_timer_get_time();
-    // O personagem fica centrado, e o que passar da tela é cortado dos dois lados.
-    const int w = largura_na_tela(c), h = altura_na_tela(c);
-    s_janela.x0 = (int16_t)((c->caixa.x0 + c->caixa.x1 - w) / 2);
-    s_janela.y0 = (int16_t)((c->caixa.y0 + c->caixa.y1 - h) / 2);
-    s_janela.x1 = (int16_t)(s_janela.x0 + w);
-    s_janela.y1 = (int16_t)(s_janela.y0 + h);
-    s_ampliacao = c->ampliacao;
+    s_lugar = lugar_de(c);
+    s_decimos = c->decimos;
     s_descanso_s = c->descanso_s;
 
-    const size_t livre = heap_caps_get_free_size(MALLOC_CAP_SPIRAM), telas = TELAS * (size_t)w * h * 2;
+    const size_t livre = heap_caps_get_free_size(MALLOC_CAP_SPIRAM), telas = memoria_das_telas(&s_lugar);
     const size_t fica = PSRAM_LIVRE + (muse_wifi_connected() ? 0 : PSRAM_DO_BOOT);
     bool coube = livre >= c->tamanho + telas + fica;
     if (coube) {
         s_arquivo = heap_caps_malloc(c->tamanho, NA_PSRAM);
         coube = s_arquivo;
         for (int i = 0; i < TELAS && coube; i++) {
-            s_telas[i].px = heap_caps_calloc((size_t)w * h, 2, NA_PSRAM);
+            s_telas[i].px = heap_caps_calloc(telas / TELAS, 1, NA_PSRAM);
             coube = s_telas[i].px;
         }
     }
@@ -350,12 +353,13 @@ void personagem_avisar_envio(int por_cento, bool pausa)
 
 static void montar(tela_t *t, const pers_quadro_t *q)
 {
+    const pers_caixa_t *j = &s_lugar.janela;
     // Só o que a tela tinha é limpo.
     for (int i = 0; i < t->n; i++) {
         const pers_caixa_t *c = &t->pecas[i].caixa;
-        const int x0 = LV_MAX(c->x0, s_janela.x0), x1 = LV_MIN(c->x1, s_janela.x1);
-        for (int y = LV_MAX(c->y0, s_janela.y0); y < LV_MIN(c->y1, s_janela.y1) && x0 < x1; y++) {
-            memset(t->px + (y - s_janela.y0) * largura() + x0 - s_janela.x0, 0, (size_t)(x1 - x0) * 2);
+        const int x0 = LV_MAX(c->x0, j->x0), x1 = LV_MIN(c->x1, j->x1);
+        for (int y = LV_MAX(c->y0, j->y0); y < LV_MIN(c->y1, j->y1) && x0 < x1; y++) {
+            memset(t->px + (y - j->y0) * largura() + x0 - j->x0, 0, (size_t)(x1 - x0) * 2);
         }
     }
     t->n = q->n;
@@ -363,7 +367,7 @@ static void montar(tela_t *t, const pers_quadro_t *q)
         t->pecas[i].parte = s_p.partes[q->parte + i];
         t->pecas[i].caixa = pers_caixa_da_parte(&s_p, &t->pecas[i].parte);
     }
-    pers_montar(&s_p, q, t->px, largura(), altura(), -s_janela.x0, -s_janela.y0);
+    pers_montar(&s_p, q, t->px, largura(), altura(), -j->x0, -j->y0);
 }
 
 // Monta o próximo quadro da sequência pedida. Falso quando não há o que montar ou onde.
@@ -474,16 +478,11 @@ static void mostrar_rosto(bool mostrar)
 
 static void ligar(void)
 {
-    s_fonte.header.w = s_ampliacao * largura();
-    s_fonte.header.h = s_ampliacao * altura();
+    s_fonte.header.w = s_lugar.largura;
+    s_fonte.header.h = s_lugar.altura;
     s_fonte.header.stride = s_fonte.header.w * 2;
     lv_image_set_src(s_img, &s_fonte);
-    lv_obj_align(s_img, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_update_layout(s_img);
-    lv_area_t a;
-    lv_obj_get_coords(s_img, &a);
-    // O painel só aceita janelas pares: com a imagem numa posição par, cada pixel dobrado cai inteiro nelas.
-    lv_obj_align(s_img, LV_ALIGN_CENTER, -(a.x1 & 1), -(a.y1 & 1));
+    lv_obj_align(s_img, LV_ALIGN_TOP_LEFT, s_lugar.x, s_lugar.y);
     lv_obj_set_hidden(s_img, false);
     s_momento = s_reacao = PERS_PARADO;
     s_acabou = false;
@@ -563,13 +562,16 @@ static bool invalidar_troca(const tela_t *de, const tela_t *para)
             }
         }
     }
-    if (c.x0 >= c.x1) {
+    // O que muda fora da janela não aparece.
+    const pers_caixa_t *j = &s_lugar.janela;
+    const int x0 = LV_MAX(c.x0, j->x0) - j->x0, y0 = LV_MAX(c.y0, j->y0) - j->y0, x1 = LV_MIN(c.x1, j->x1) - j->x0, y1 = LV_MIN(c.y1, j->y1) - j->y0;
+    if (x0 >= x1 || y0 >= y1) {
         return false;
     }
     lv_area_t o;
     lv_obj_get_coords(s_img, &o);
-    const lv_area_t alvo = {o.x1 + s_ampliacao * (c.x0 - s_janela.x0), o.y1 + s_ampliacao * (c.y0 - s_janela.y0),
-                            o.x1 + s_ampliacao * (c.x1 - s_janela.x0) - 1, o.y1 + s_ampliacao * (c.y1 - s_janela.y0) - 1};
+    const lv_area_t alvo = {o.x1 + pers_comeco(x0, s_decimos), o.y1 + pers_comeco(y0, s_decimos),
+                            o.x1 + pers_comeco(x1, s_decimos) - 1, o.y1 + pers_comeco(y1, s_decimos) - 1};
     lv_obj_invalidate_area(s_img, &alvo);
     return true;
 }
@@ -780,31 +782,6 @@ static void dec_fechar(lv_image_decoder_t *dec, lv_image_decoder_dsc_t *dsc)
     }
 }
 
-// Amplia uma linha de RGB565 para a ordem de bytes do painel, a partir da coluna x da imagem ampliada.
-static void ampliar(uint16_t *d, const uint16_t *s, int x, int w)
-{
-    const int vezes = s_ampliacao;
-    int i = 0, falta = vezes - x % vezes;
-    s += x / vezes;
-    if (vezes == 2) {
-        if (falta == 1) {
-            d[i++] = __builtin_bswap16(*s++);
-        }
-        // Dois pixels por escrita, quando o destino está alinhado.
-        for (; !((uintptr_t)&d[i] & 3) && i + 1 < w; i += 2) {
-            const uint32_t v = __builtin_bswap16(*s++);
-            *(uint32_t *)&d[i] = v << 16 | v;
-        }
-        falta = 2;
-    }
-    for (; i < w; s++, falta = vezes) {
-        const uint16_t v = __builtin_bswap16(*s);
-        for (; falta && i < w; falta--) {
-            d[i++] = v;
-        }
-    }
-}
-
 static lv_result_t dec_faixa(lv_image_decoder_t *dec, lv_image_decoder_dsc_t *dsc, const lv_area_t *tudo, lv_area_t *pedaco)
 {
     (void)dec;
@@ -818,14 +795,16 @@ static lv_result_t dec_faixa(lv_image_decoder_t *dec, lv_image_decoder_dsc_t *ds
         return LV_RESULT_INVALID;
     }
     uint8_t *d = buf->data;
-    for (int32_t y = y1; y <= y2; y++, d += buf->header.stride) {
+    for (int32_t y = y1, antes = -1; y <= y2; y++, d += buf->header.stride) {
+        const int linha = pers_origem(y, s_decimos);
         if (s_frente < 0) {
             memset(d, 0, w * 2);
-        } else if (y > y1 && y % s_ampliacao) {
+        } else if (linha == antes) {
             memcpy(d, d - buf->header.stride, w * 2);
         } else {
-            ampliar((uint16_t *)d, s_telas[s_frente].px + y / s_ampliacao * largura(), tudo->x1, w);
+            pers_ampliar((uint16_t *)d, s_telas[s_frente].px + linha * largura(), tudo->x1, w, s_decimos);
         }
+        antes = linha;
     }
     *pedaco = (lv_area_t){tudo->x1, y1, tudo->x2, y2};
     dsc->decoded = buf;

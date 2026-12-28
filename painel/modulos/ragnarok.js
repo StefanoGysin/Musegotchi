@@ -24,11 +24,44 @@ export const indiceDaAcao = (gesto, direcao) => GESTOS.findIndex(g => g.chave ==
 // O que a placa guarda no arquivo do personagem: todos os gestos em todas as direções.
 export const GESTOS_DA_PLACA = GESTOS.flatMap(({chave, modo}, g) => DIRECOES.map((_, direcao) => ({nome: chave, direcao, acao: g * 8 + direcao, modo})));
 
-// Que gesto a placa mostra em cada momento, sempre de frente. O modo só aparece quando não é o do próprio gesto.
-export const MOMENTOS_DA_PLACA = {
-    parado: {gesto: 'parado'}, descanso: {gesto: 'sentar'}, ouvindo: {gesto: 'preparar'}, pensando: {gesto: 'conjurar', modo: 'repetir'},
-    respondendo: {gesto: 'andar'}, erro: {gesto: 'dano'}, desligando: {gesto: 'morrer'}, toque: {gesto: 'pegar'}, toqueDuplo: {gesto: 'ataque1'}
-};
+// Os momentos da placa, na ordem em que o painel os mostra, com o gesto de quem não escolheu outro. O longo dura enquanto a
+// situação durar. O curto toca uma vez e volta ao gesto de parado.
+export const MOMENTOS = [
+    {chave: 'parado', nome: 'Parado', longo: true, gesto: 'parado'}, {chave: 'descanso', nome: 'Descanso', longo: true, gesto: 'sentar'},
+    {chave: 'ouvindo', nome: 'Ouvindo', longo: true, gesto: 'preparar'}, {chave: 'pensando', nome: 'Pensando', longo: true, gesto: 'conjurar'},
+    {chave: 'respondendo', nome: 'Respondendo', longo: true, gesto: 'andar'}, {chave: 'erro', nome: 'Erro', longo: false, gesto: 'dano'},
+    {chave: 'desligando', nome: 'Desligando', longo: false, gesto: 'morrer'}, {chave: 'toque', nome: 'Toque', longo: false, gesto: 'pegar'},
+    {chave: 'toqueDuplo', nome: 'Toque duplo', longo: false, gesto: 'ataque1'}
+];
+
+// Como um gesto toca num momento. No longo, o que acaba se repete, e a pose fica. No curto, o contínuo dá uma volta e a pose
+// fica 1 segundo. Desligando não volta ao parado: segura o fim até a tela apagar.
+export function modoNoMomento(momento, gesto) {
+    const {longo} = MOMENTOS.find(m => m.chave === momento), modo = MODOS[gesto], parada = modo === 'olhar' || modo === 'pose';
+    if (longo)
+        return parada ? modo : 'repetir';
+    if (momento === 'desligando')
+        return parada ? modo : 'ultimo';
+    return parada ? 'posar' : 'umaVez';
+}
+
+// As ações com que o palco mostra um momento da placa, como 'andar:umaVez', e o jeito de ele tocar cada uma.
+export const acaoDoMomento = (momento, gesto) => `${gesto}:${modoNoMomento(momento, gesto)}`;
+export const MODOS_DO_PALCO = {...MODOS, ...Object.fromEntries(GESTOS.flatMap(({chave: gesto}) => MOMENTOS.map(({chave}) => {
+    const modo = modoNoMomento(chave, gesto);
+    return [`${gesto}:${modo}`, modo === 'posar' ? 'umaVez' : modo];
+})))};
+// O gesto e o modo do relógio de uma ação do palco.
+export function lerAcao(acao) {
+    const [gesto, modo = MODOS[gesto]] = acao.split(':');
+    return {gesto, modo};
+}
+
+// O gesto de cada momento, sempre de frente, como gerarArquivo pede. escolhidos traz só os trocados: {toque: 'ataque2'}.
+export const momentosDaPlaca = (escolhidos = {}) => Object.fromEntries(MOMENTOS.map(({chave, gesto: padrao}) => {
+    const gesto = escolhidos[chave] ?? padrao;
+    return [chave, {gesto, modo: modoNoMomento(chave, gesto)}];
+}));
 
 // As ações que o palco toca, o modo e quantos movimentos de cada uma ele chega a mostrar.
 export const POSES = GESTOS.flatMap(({modo}, g) => DIRECOES.map((_, d) =>

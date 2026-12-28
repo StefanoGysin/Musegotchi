@@ -2,7 +2,7 @@
 // Nenhuma regra mora aqui. Textos do pacote e das montagens entram sempre como texto, nunca como HTML.
 import {ErroDoPacote, abrirPacote, indiceDaImagem} from './modulos/pacote.js';
 import {LIMITES} from './modulos/limites.js';
-import {DIRECOES, GESTOS, GESTOS_DA_PLACA, MODOS, MOMENTOS_DA_PLACA, POSES, TIPOS, VAGAS, direcaoMaisProxima, frasesDeAviso, indiceDaAcao} from './modulos/ragnarok.js';
+import {DIRECOES, GESTOS, GESTOS_DA_PLACA, MODOS_DO_PALCO, MOMENTOS, POSES, TIPOS, VAGAS, acaoDoMomento, direcaoMaisProxima, frasesDeAviso, indiceDaAcao, lerAcao, momentosDaPlaca} from './modulos/ragnarok.js';
 import {bloqueio, indisponivel, ocupacoesPossiveis, procurar, vagaConhecida} from './modulos/roupas.js';
 import {ErroDeMontagem, criarArmario, limparNome} from './modulos/personagens.js';
 import {abrirArmazens, acertarContador, criarTranca} from './modulos/armazens.js';
@@ -10,7 +10,10 @@ import {criarRascunho} from './modulos/rascunho.js';
 import {aparece, desenharSozinha, montar} from './modulos/montador.js';
 import {criarMesa, podeSalvar} from './modulos/mesa.js';
 import {abrirPalco} from './modulos/palco.js';
-import {conferirArquivo, gerarArquivo} from './modulos/placa.js';
+import {conferirArquivo, gerarArquivo, medirPersonagem, nomeNaPlaca} from './modulos/placa.js';
+import {DESCANSOS, PADRAO, comGesto, comPosicao, ehPadrao, gestoDe} from './modulos/escolhas.js';
+import {conferirTela, pintarTela, silhueta} from './modulos/previa.js';
+import {LADO_DA_TELA, MAIOR, MENOR} from './modulos/tamanho.js';
 import {criarAparelho, tamanho} from './modulos/aparelho.js';
 import * as memoria from './modulos/lembrar.js';
 import {criarSessao} from './modulos/sessao.js';
@@ -98,20 +101,23 @@ function marcar(estado = {}) {
         b.setAttribute('aria-pressed', String(b.dataset.gesto === estado.acao));
     for (const b of el('direcoes').querySelectorAll('button'))
         b.setAttribute('aria-pressed', String(Number(b.dataset.direcao) === estado.direcao));
-    const olhando = MODOS[estado.acao] === 'olhar';
+    const olhando = MODOS_DO_PALCO[estado.acao] === 'olhar';
     for (const b of el('olhares').children) {
         b.setAttribute('aria-pressed', String(olhando && Number(b.dataset.olhar) === estado.olhar));
         b.disabled = !olhando;
     }
 }
+const nomeDoGesto = chave => GESTOS.find(g => g.chave === chave).nome;
 function informar(estado) {
+    acompanharPalco(estado);
     const {acao, direcao, olhar, aviso, carregando} = estado;
     const nova = [acao, direcao, olhar, aviso, carregando].join();
     if (nova === postura)
         return;
     postura = nova;
     marcar(estado);
-    el('postura').textContent = [GESTOS.find(g => g.chave === acao).nome, DIRECOES[direcao],
+    const momento = momentoNoPalco(acao);
+    el('postura').textContent = [momento && `Na placa, ${momento.nome}`, nomeDoGesto(lerAcao(acao).gesto), DIRECOES[direcao],
         carregando ? 'Carregando…' : aviso].filter(Boolean).join(' · ');
 }
 
@@ -129,7 +135,7 @@ function dimensionar() {
 function fecharPalco() {
     if (palco) {
         const {x, y, acao, direcao, olhar} = palco.estado;
-        retomar = {x, y, acao: MODOS[acao] === 'umaVez' ? 'parado' : acao, direcao, olhar};
+        retomar = {x, y, acao: MODOS_DO_PALCO[acao] === 'umaVez' ? 'parado' : acao, direcao, olhar};
         palco.fechar();
         palco = null;
     }
@@ -149,10 +155,13 @@ function encenar(cena, convite) {
         return;
     const {personagem, unidadeMs} = cena;
     habilitarComandos(true);
-    const fonte = async (gesto, direcao) => {
+    const fonte = async (acao, direcao) => {
+        const {gesto, modo} = lerAcao(acao);
         try {
-            return [...montar(personagem, indiceDaAcao(gesto, direcao), MODOS[gesto], unidadeMs)].map(q => ({
-                imagem: q.imagem && paraCanvas(q.imagem), origem: q.origem, duracao: q.duracao, movimento: q.movimento
+            return [...montar(personagem, indiceDaAcao(gesto, direcao), modo, unidadeMs)].map(q => ({
+                imagem: q.imagem && paraCanvas(q.imagem), origem: q.origem, duracao: q.duracao, movimento: q.movimento,
+                // Nos momentos da placa a prévia repete o palco, e precisa dos pixels.
+                desenho: acao.includes(':') ? q.imagem : null
             }));
         } catch (erro) {
             // O palco volta para parado e só sabe que falhou. O motivo, com o número da peça, sai aqui.
@@ -163,7 +172,7 @@ function encenar(cena, convite) {
     };
     tela.dataset.personagem = [personagem.base, personagem.cabeca, ...VAGAS.map(v => personagem.chapeus[v])].map(p => p?.id ?? '-').join(' ');
     palco = abrirPalco(tela, fonte, {
-        regras: {modos: MODOS, direcaoMaisProxima, maxPixels: LIMITES.pixelsGuardados}, inicial: retomar, velocidade: VELOCIDADE, informar,
+        regras: {modos: MODOS_DO_PALCO, direcaoMaisProxima, maxPixels: LIMITES.pixelsGuardados}, inicial: retomar, velocidade: VELOCIDADE, informar,
         controles: [el('comandos')]
     });
 }
@@ -233,6 +242,8 @@ function preparar(novo, antigo) {
             encenar(novo.situacao === 'pronta' && novo.selecao.base ? {personagem: novo.personagem, unidadeMs: novo.pacote.unidadeMs} : null, texto);
         else if (!palco)
             convidar(texto);
+        if (novo.personagem !== antigo.personagem || novo.situacao !== antigo.situacao || novo.escolhas !== antigo.escolhas)
+            mostrarAjustes(novo, antigo);
     };
 }
 
@@ -241,7 +252,10 @@ const entreAbas = {contador: memoria, geral};
 // O que está só na memória desta página nenhuma outra aba muda.
 const armario = criarArmario(geral, geral.soDestaPagina ? {} : {trancar: criarTranca(navigator.locks, entreAbas)});
 const mesa = criarMesa({abrirPacote, armario, rascunho: criarRascunho({aba, geral}),
-    aparece: (personagem, {unidadeMs}) => aparece(personagem, POSES, MAIOR_CHAO, unidadeMs), tela: {
+    aparece: (personagem, {unidadeMs}) => aparece(personagem, POSES, MAIOR_CHAO, unidadeMs),
+    semImagem: (personagem, {unidadeMs}, momentos) => MOMENTOS.filter(({chave}) => momentos[chave] && !temImagem(personagem, unidadeMs, momentos[chave]))
+        .map(({chave, nome, gesto}) => ({momento: chave, frase: `Este personagem não tem imagem em ${nomeDoGesto(momentos[chave])}: ${nome} voltou para ${nomeDoGesto(gesto)}.`})),
+    tela: {
     preparar, dizer, erro: dizerErro, perguntar, salvos: () => mostrarSalvos(),
     abrindo(nome) {
         if (nome)
@@ -263,7 +277,176 @@ const sessao = criarSessao(memoria, mesa, {
         el('reabrir').hidden = false;
     }
 });
-el('nome').oninput = () => mesa.digitar(el('nome').value);
+el('nome').oninput = () => { mesa.digitar(el('nome').value); lembrar(); };
+
+// ---- Na placa: o tamanho, a posição, os gestos e o descanso do personagem em cena ----
+
+const vezes = decimos => (decimos / 10).toLocaleString('pt-BR', {minimumFractionDigits: 1}) + '×';
+const AVISOS = {cortado: 'Vai ser cortado', alto: 'Vai encostar nos textos do alto', legenda: 'Vai encostar na legenda'};
+// medidas: a caixa e as silhuetas do personagem em cena. repouso: o quadro que a prévia mostra quando o palco faz outra coisa.
+let medidasDaPlaca = null, repouso = null, naPrevia = null, momentoPedido = null, mudouSemEnviar = false;
+let gestosComImagem = new Set();
+
+// O mesmo que a placa mostra: de frente e, nas poses, só o primeiro movimento.
+const temImagem = (personagem, unidadeMs, gesto) => {
+    const {modo} = lerAcao(gesto);
+    return aparece(personagem, [{acao: indiceDaAcao(gesto, 0), modo, movimentos: modo === 'olhar' ? 1 : Infinity}], Infinity, unidadeMs);
+};
+
+// O momento da placa que o palco está mostrando. Depois de um momento curto vem o gesto de parado dela.
+function momentoNoPalco(acao) {
+    if (!momentoPedido || !acao.includes(':'))
+        return null;
+    const {escolhas} = mesa.estado();
+    return MOMENTOS.find(({chave}) => [momentoPedido, 'parado'].includes(chave) && acaoDoMomento(chave, gestoDe(escolhas, chave)) === acao &&
+        (chave === momentoPedido || acaoDoMomento(momentoPedido, gestoDe(escolhas, momentoPedido)) !== acao)) ?? null;
+}
+function pintarPrevia(quadro, sempre = false) {
+    if (!medidasDaPlaca || !quadro || (quadro === naPrevia && !sempre))
+        return;
+    naPrevia = quadro;
+    el('previa').getContext('2d').putImageData(new ImageData(pintarTela(medidasDaPlaca.caixa, quadro, mesa.estado().escolhas), LADO_DA_TELA, LADO_DA_TELA), 0, 0);
+}
+// A cada quadro do palco. A prévia repete o momento da placa que ele mostra e, no resto do tempo, fica no gesto de parado.
+function acompanharPalco({acao, quadro, direcao}) {
+    if (quadro?.desenho !== undefined && quadro.desenho !== null && acao.includes(':') && direcao === 0) {
+        quadro.daPrevia ??= {imagem: quadro.desenho, origem: quadro.origem};
+        pintarPrevia(quadro.daPrevia);
+    } else if (!acao.includes(':')) {
+        pintarPrevia(repouso);
+    }
+}
+function mostrarMomento(chave) {
+    const {escolhas} = mesa.estado(), acao = c => acaoDoMomento(c, gestoDe(escolhas, c));
+    momentoPedido = chave;
+    postura = '';
+    palco?.demonstrar(acao(chave), acao('parado'));
+}
+
+const direcaoDa = (v, mais, menos) => v ? `${Math.abs(v)} para ${v > 0 ? mais : menos}` : '';
+function mostrarLugar(escolhas) {
+    const {decimos, x, y} = escolhas;
+    el('valorDaPosicao').textContent = [direcaoDa(x, 'a direita', 'a esquerda'), direcaoDa(y, 'baixo', 'cima')].filter(Boolean).join(', ') || 'no centro';
+    el('tamanho').value = String(decimos);
+    el('tamanho').setAttribute('aria-valuetext', vezes(decimos));
+    el('valorDoTamanho').textContent = vezes(decimos);
+    if (!medidasDaPlaca)
+        return;
+    const achados = conferirTela(medidasDaPlaca.caixa, medidasDaPlaca.silhuetas, escolhas);
+    el('avisosDaPrevia').replaceChildren(...Object.entries(AVISOS).filter(([aviso]) => achados[aviso].length).map(([aviso, frase]) => {
+        const nomes = achados[aviso].map(m => MOMENTOS.find(x => x.chave === m).nome), total = Object.keys(medidasDaPlaca.silhuetas).length;
+        return no('li', {title: nomes.join(', '), textContent: `${frase} em ${nomes.length === total ? 'todos os momentos' :
+            nomes.length > 3 ? `${nomes.length} dos ${total} momentos` : nomes.join(', ').replace(/, ([^,]*)$/, ' e $1')}.`});
+    }));
+    pintarPrevia(naPrevia ?? repouso, true);
+}
+function mostrarAjustes(novo, antigo) {
+    const pronto = podeSalvar(novo), {escolhas, personagem} = novo;
+    el('ajustes').hidden = !pronto;
+    if (!pronto) {
+        medidasDaPlaca = repouso = naPrevia = null;
+        return;
+    }
+    const {unidadeMs} = novo.pacote, trocou = personagem !== antigo.personagem;
+    if (trocou) {
+        momentoPedido = null;
+        gestosComImagem = new Set(GESTOS.map(g => g.chave).filter(g => temImagem(personagem, unidadeMs, g)));
+    }
+    if (trocou || escolhas.momentos !== antigo.escolhas.momentos) {
+        const {caixa, momentos} = medirPersonagem({personagem, unidadeMs, gestos: GESTOS_DA_PLACA, momentos: momentosDaPlaca(escolhas.momentos)});
+        medidasDaPlaca = Number.isFinite(caixa[0]) ? {caixa, silhuetas: Object.fromEntries(Object.entries(momentos).map(([m, quadros]) => [m, silhueta(quadros)]))} : null;
+        naPrevia = null;
+        repouso = {imagem: null, origem: null};
+        const parado = gestoDe(escolhas, 'parado');
+        if (gestosComImagem.has(parado))
+            [repouso] = montar(personagem, indiceDaAcao(parado, 0), lerAcao(acaoDoMomento('parado', parado)).modo, unidadeMs);
+        for (const item of el('momentos').children)
+            acertarMomento(item, escolhas);
+    }
+    el('descanso').value = String(escolhas.descansoS);
+    el('voltarAoPadrao').disabled = ehPadrao(escolhas);
+    mostrarLugar(escolhas);
+    lembrar();
+}
+function acertarMomento(item, escolhas) {
+    const {momento} = item.dataset, gesto = gestoDe(escolhas, momento), lista = item.querySelector('select');
+    for (const opcao of lista.options) {
+        const falta = !gestosComImagem.has(opcao.value);
+        opcao.disabled = falta;
+        opcao.textContent = nomeDoGesto(opcao.value) + (falta ? ' (sem imagem)' : '');
+    }
+    lista.value = gesto;
+    const falta = !gestosComImagem.has(gesto);
+    item.querySelector('button').disabled = falta;
+    item.querySelector('small').hidden = !falta;
+}
+// Mudar uma escolha nunca envia. Se a placa já tem um personagem com este nome, a página lembra de enviar de novo.
+function lembrar() {
+    const {nome} = mesa.estado(), {situacao, personagens} = aparelho.estado();
+    const naPlaca = situacao === 'ligada' && nome.trim() && personagens.some(p => p.nome === nomeNaPlaca(limparNome(nome)));
+    el('lembrete').hidden = !(mudouSemEnviar && naPlaca);
+    el('lembrete').textContent = `“${nome.trim()}” já está na placa. Para a mudança valer lá, envie de novo.`;
+}
+function escolher(escolhas) {
+    mudouSemEnviar = true;
+    mesa.escolher(escolhas);
+}
+
+el('tamanho').min = MENOR;
+el('tamanho').max = MAIOR;
+for (let inteiro = Math.ceil(MENOR / 10); inteiro * 10 <= MAIOR; inteiro++) {
+    el('marcasDoTamanho').append(new Option('', String(inteiro * 10)));
+    const marca = no('span', {textContent: inteiro + '×'});
+    marca.style.left = (inteiro * 10 - MENOR) / (MAIOR - MENOR) * 100 + '%';
+    el('inteiros').append(marca);
+}
+el('tamanho').oninput = () => escolher({...mesa.estado().escolhas, decimos: Number(el('tamanho').value)});
+// A posição anda de dois em dois pixels da tela da placa, com as setas, os botões ou arrastando na prévia.
+const mover = (dx, dy) => { const {escolhas} = mesa.estado(); escolher(comPosicao(escolhas, escolhas.x + dx, escolhas.y + dy)); };
+const SETAS = {ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowRight: [1, 0]};
+for (const [tecla, seta, nome] of [['ArrowLeft', '←', 'a esquerda'], ['ArrowUp', '↑', 'cima'], ['ArrowDown', '↓', 'baixo'], ['ArrowRight', '→', 'a direita']])
+    el('mover').append(botao(seta, () => mover(...SETAS[tecla].map(v => v * 4)), {ariaLabel: `Mover para ${nome}`, title: `Mover para ${nome}`}));
+el('mover').append(botao('Centralizar', () => escolher(comPosicao(mesa.estado().escolhas, 0, 0))));
+el('previa').onkeydown = evento => {
+    if (!SETAS[evento.key] || evento.ctrlKey || evento.altKey || evento.metaKey)
+        return;
+    evento.preventDefault();
+    mover(...SETAS[evento.key].map(v => v * (evento.shiftKey ? 20 : 2)));
+};
+let arrasto = null;   // onde o arrasto começou e a posição que o personagem tinha
+el('previa').onpointerdown = evento => {
+    if (evento.button)
+        return;
+    const {x, y} = mesa.estado().escolhas;
+    arrasto = {deX: evento.clientX, deY: evento.clientY, x, y, escala: LADO_DA_TELA / el('previa').getBoundingClientRect().width};
+    el('previa').setPointerCapture(evento.pointerId);
+};
+el('previa').onpointermove = evento => {
+    if (!arrasto)
+        return;
+    const {escolhas} = mesa.estado();
+    const nova = comPosicao(escolhas, arrasto.x + (evento.clientX - arrasto.deX) * arrasto.escala, arrasto.y + (evento.clientY - arrasto.deY) * arrasto.escala);
+    if (nova.x !== escolhas.x || nova.y !== escolhas.y)
+        escolher(nova);
+};
+el('previa').onpointerup = el('previa').onpointercancel = () => { arrasto = null; };
+for (const s of DESCANSOS)
+    el('descanso').add(new Option(s ? `${s} segundos` : 'Nunca', String(s)));
+el('descanso').onchange = () => escolher({...mesa.estado().escolhas, descansoS: Number(el('descanso').value)});
+for (const {chave, nome} of MOMENTOS) {
+    const lista = no('select', {id: 'gesto-' + chave, onchange: () => {
+        escolher(comGesto(mesa.estado().escolhas, chave, lista.value));
+        mostrarMomento(chave);
+    }});
+    for (const g of GESTOS)
+        lista.add(new Option(g.nome, g.chave));
+    const item = no('li', {className: 'momento'}, no('label', {textContent: nome, htmlFor: lista.id}), lista,
+        botao('Ver', () => mostrarMomento(chave), {ariaLabel: `Ver ${nome} no palco`}),
+        no('small', {textContent: chave === 'parado' ? 'Escolha um gesto com imagem: sem ele não dá para enviar.' : 'Sem imagem neste personagem: a placa mostra o gesto de Parado.', hidden: true}));
+    item.dataset.momento = chave;
+    el('momentos').append(item);
+}
+el('voltarAoPadrao').onclick = () => escolher(PADRAO);
 
 // ---- Guarda-roupa ----
 
@@ -448,7 +631,7 @@ function mostrarSalvos() {
         const item = no('li', {className: 'salvo'}, no('strong', {textContent: nome}),
             no('small', {textContent: erro ?? [montagem.base, montagem.cabeca, ...montagem.chapeus].filter(Boolean).map(p => '#' + p.id).join(' ')}),
             no('div', {className: 'acoes'},
-                montagem && botao('Abrir', () => sessao.abrirSalvo(chave, nome).catch(dizerErro)),
+                montagem && botao('Abrir', () => { mudouSemEnviar = false; sessao.abrirSalvo(chave, nome).catch(dizerErro); }),
                 montagem && botao('Renomear', () => mesa.renomear(chave)),
                 montagem && botao('Exportar', () => mesa.exportar(chave)),
                 botao('Apagar', () => mesa.apagar(chave))));
@@ -508,6 +691,7 @@ function mostrarPlaca({situacao, aviso, personagens, tela: naTela, livre, total,
     if (agora === mostrados)
         return;
     mostrados = agora;
+    lembrar();
     el('naPlaca').replaceChildren(...personagens.map(({onde, bytes, serve, nome}) => {
         const item = no('li', {className: 'naPlaca'}, no('strong', {textContent: nome}),
             no('small', {textContent: serve ? tamanho(bytes) : 'Com defeito. Apague e envie de novo.'}),
@@ -528,9 +712,9 @@ const aparelho = criarAparelho({serial: navigator.serial, tela: {
 
 // O arquivo do que está no palco, conferido quadro a quadro com o que o palco mostra.
 function arquivoDoPalco(nome) {
-    const {personagem, pacote: {unidadeMs}} = mesa.estado();
-    const {bytes, reduzidas} = gerarArquivo({nome, personagem, unidadeMs, gestos: GESTOS_DA_PLACA, momentos: MOMENTOS_DA_PLACA});
-    const {forma, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, MOMENTOS_DA_PLACA, unidadeMs);
+    const {personagem, pacote: {unidadeMs}, escolhas: {decimos, x, y, descansoS, momentos: trocados}} = mesa.estado(), momentos = momentosDaPlaca(trocados);
+    const {bytes, reduzidas} = gerarArquivo({nome, personagem, unidadeMs, gestos: GESTOS_DA_PLACA, momentos, decimos, x, y, descansoS});
+    const {forma, longe} = conferirArquivo(bytes, personagem, GESTOS_DA_PLACA, momentos, unidadeMs);
     if (forma || (longe && !reduzidas.length))
         throw new ErroDoPacote('O arquivo para a placa não ficou igual ao palco, e por isso não foi enviado.');
     return bytes;
@@ -552,9 +736,11 @@ async function enviar() {
     await new Promise(r => setTimeout(r, 50));
     if (!podeSalvar(mesa.estado()))
         return;
-    const bytes = arquivoDoPalco(limparNome(nome));
+    const {escolhas} = mesa.estado(), bytes = arquivoDoPalco(limparNome(nome));
     dizer('');
-    await aparelho.enviar(bytes);
+    if (await aparelho.enviar(bytes) && mesa.estado().escolhas === escolhas)
+        mudouSemEnviar = false;
+    lembrar();
 }
 el('enviar').onclick = () => enviar().catch(dizerErro);
 el('cancelarEnvio').onclick = () => aparelho.cancelar();

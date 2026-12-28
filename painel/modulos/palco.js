@@ -73,7 +73,7 @@ export function criarCena(fonte, area, {modos, direcaoMaisProxima, maxPixels = I
     const estado = {
         x: (area.esquerda + area.direita) / 2, y: (area.topo + area.fundo) / 2,
         acao: 'parado', direcao: 0, olhar: 0, ...inicial, destino: null, teclas: new Set(),
-        quadro: null, aviso: '', carregando: true
+        quadro: null, aviso: '', carregando: true, volta: null
     };
     Object.assign(estado, limitar(estado, area));
     // Sequências prontas, da mais antiga para a mais recente. O total de pixels tem teto.
@@ -151,6 +151,7 @@ export function criarCena(fonte, area, {modos, direcaoMaisProxima, maxPixels = I
 
     function novoComando() {
         pedidoAtual = null;
+        estado.volta = null;
         estado.aviso = '';
     }
 
@@ -184,7 +185,7 @@ export function criarCena(fonte, area, {modos, direcaoMaisProxima, maxPixels = I
         const modo = modos[estado.acao];
         const tempo = agora - inicio;
         if (modo === 'umaVez' && tempo >= duracao) {
-            estado.acao = 'parado';
+            estado.acao = estado.volta ?? 'parado';
             orientar(estado);
             return atualizar(agora, velocidade);
         }
@@ -229,11 +230,17 @@ export function criarCena(fonte, area, {modos, direcaoMaisProxima, maxPixels = I
         },
         // Vira sem sair do lugar e mantém a ação em curso, que recomeça na nova direção.
         virar(direcao) {
-            const {acao} = estado;
+            const {acao, volta} = estado;
             novoComando();
             interromper(estado);
-            estado.acao = acao;
+            Object.assign(estado, {acao, volta});
             estado.direcao = direcao;
+        },
+        // Mostra de frente, sem sair do lugar e com a cabeça reta. A ação que toca uma vez dá lugar a volta no fim.
+        demonstrar(acao, volta) {
+            tocar(acao);
+            interromper(estado);
+            Object.assign(estado, {acao, volta, direcao: 0, olhar: 0});
         },
         olhar(lado) {
             if (modos[estado.acao] === 'olhar')

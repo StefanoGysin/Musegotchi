@@ -15,7 +15,6 @@ CONFERIR_TAMANHO(pers_gesto_t, 28);
 #define VERSAO 1
 #define LADO_DA_IMAGEM 510           // com mais, os trechos de uma linha podem não caber num byte
 #define LONGE 4096                   // nenhuma posição passa disso, e as somas cabem em int16_t
-#define AMPLIACAO_MAXIMA 4
 #define DURACAO_MINIMA_US 1000
 #define DURACAO_MAXIMA_US 60000000
 #define NENHUM 0xFFFF
@@ -76,8 +75,11 @@ const char *pers_ler_cabecalho(const void *bytes, uint32_t maximo, pers_cabecalh
     cab->crc = u32(b, 12);
     memcpy(cab->nome, b + 16, PERS_NOME);
     memcpy(&cab->caixa, b + 64, sizeof(cab->caixa));
-    cab->ampliacao = b[72];
+    // A parte inteira e os décimos. O arquivo de antes dos décimos tem zero neles.
+    const int decimos = b[72] * 10 + b[73];
     cab->descanso_s = u16(b, 74);
+    cab->desvio_x = (int16_t)u16(b, 100);
+    cab->desvio_y = (int16_t)u16(b, 102);
     cab->paletas = u16(b, 76);
     cab->imagens = u16(b, 78);
     cab->gestos = u16(b, 80);
@@ -90,10 +92,12 @@ const char *pers_ler_cabecalho(const void *bytes, uint32_t maximo, pers_cabecalh
         return "nome inválido";
     }
     const pers_caixa_t *c = &cab->caixa;
-    if (c->x0 < -LONGE || c->y0 < -LONGE || c->x1 > LONGE || c->y1 > LONGE || c->x0 >= c->x1 || c->y0 >= c->y1 || !cab->ampliacao ||
-        cab->ampliacao > AMPLIACAO_MAXIMA) {
+    if (c->x0 < -LONGE || c->y0 < -LONGE || c->x1 > LONGE || c->y1 > LONGE || c->x0 >= c->x1 || c->y0 >= c->y1 || b[73] > 9 ||
+        decimos < PERS_DECIMOS_MINIMO || decimos > PERS_DECIMOS_MAXIMO ||
+        cab->desvio_x < -PERS_DESVIO_MAXIMO || cab->desvio_x > PERS_DESVIO_MAXIMO || cab->desvio_y < -PERS_DESVIO_MAXIMO || cab->desvio_y > PERS_DESVIO_MAXIMO) {
         return "medidas fora do limite";
     }
+    cab->decimos = (uint8_t)decimos;
     if (tamanho_de(cab) != cab->tamanho) {
         return "tamanho não bate com as contagens";
     }

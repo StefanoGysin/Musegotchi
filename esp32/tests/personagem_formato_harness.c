@@ -132,8 +132,15 @@ static void recusar_conteudo_invalido(void)
     recusar(63, 1, 'x', "nome");
     recusar(64, 2, 9000, "medidas");
     recusar(68, 2, 9000, "medidas");
-    recusar(72, 1, 0, "medidas");
-    recusar(72, 1, 5, "medidas");
+    recusar(72, 2, 0, "medidas");
+    recusar(72, 2, 0x0900, "medidas");      // 0,9
+    recusar(72, 2, 0x0104, "medidas");      // 4,1
+    recusar(72, 2, 5, "medidas");
+    recusar(72, 2, 0x0a02, "medidas");      // dez décimos
+    for (int campo = 100; campo < 104; campo += 2) {
+        recusar((size_t)campo, 2, 201, "medidas");
+        recusar((size_t)campo, 2, (uint16_t)-201, "medidas");
+    }
     for (int campo = 76; campo < 84; campo += 2) {
         recusar((size_t)campo, 2, ler16(original, (size_t)campo) + 1, "contagens");
     }
@@ -223,6 +230,25 @@ static void conferir_modo_do_momento(void)
     free(b);
 }
 
+// O byte 72 é a parte inteira e o 73, os décimos. O arquivo de antes dos décimos tem zero no 73.
+static void conferir_tamanho(void)
+{
+    static const uint8_t casos[][3] = {{1, 0, 10}, {2, 0, 20}, {2, 3, 23}, {3, 9, 39}, {4, 0, 40}};
+    pers_t p;
+    uint8_t *b = copiar(tamanho);
+    for (size_t i = 0; i < sizeof(casos) / sizeof(casos[0]); i++) {
+        memcpy(b + 72, casos[i], 2);
+        refazer_crcs(b);
+        assert(!pers_abrir(b, tamanho, &p) && p.cab.decimos == casos[i][2]);
+        assert(!p.cab.desvio_x && !p.cab.desvio_y);   // o arquivo de antes do desvio tem zero nele
+    }
+    const int16_t desvio[] = {-200, 46};
+    memcpy(b + 100, desvio, sizeof(desvio));
+    refazer_crcs(b);
+    assert(!pers_abrir(b, tamanho, &p) && p.cab.desvio_x == -200 && p.cab.desvio_y == 46);
+    free(b);
+}
+
 static void conferir_sequencias(void)
 {
     const pers_gesto_t tres = {.n = 3, .ciclo = 3}, olhar = {.n = 6, .ciclo = 2}, pose = {.n = 4, .ciclo = 1};
@@ -258,6 +284,7 @@ int main(int argc, char **argv)
     assert(!strcmp(pers_gesto(&p, PERS_ERRO, &modo)->nome, "parado") && modo == PERS_REPETIR);   // a amostra não tem Dano
     assert(!strcmp(pers_gesto(&p, PERS_MOMENTOS, &modo)->nome, "parado") && modo == PERS_REPETIR);
     conferir_modo_do_momento();
+    conferir_tamanho();
     conferir_corte(&p);
     recusar_cortado_e_trocado();
     recusar_conteudo_invalido();

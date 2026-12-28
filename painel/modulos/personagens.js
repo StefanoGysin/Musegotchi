@@ -1,5 +1,6 @@
-// Personagens salvos no navegador e montagens em arquivo. Guarda só quais peças usar, nunca os desenhos.
+// Personagens salvos no navegador e montagens em arquivo. Guarda quais peças usar e as escolhas para a placa, nunca os desenhos.
 // Cada personagem tem a própria chave no armazenamento, para uma gravação nunca tocar nas outras.
+import {PADRAO, lerEscolhas, paraMontagem} from './escolhas.js';
 import {problemas} from './roupas.js';
 
 const PREFIXO = 'musegotchi.personagem.';
@@ -32,10 +33,16 @@ export function marcarPecas(selecao, entradas) {
     };
 }
 
-export function criarMontagem(nome, selecao, entradas) {
+// O campo placa só existe quando alguma escolha não é a padrão: uma montagem de antes dele continua igual.
+const comEscolhas = (montagem, escolhas) => {
+    const placa = paraMontagem(escolhas);
+    return placa ? {...montagem, placa} : montagem;
+};
+
+export function criarMontagem(nome, selecao, entradas, escolhas = PADRAO) {
     if (!selecao.base)
         throw new ErroDeMontagem('Escolha um corpo ou uma montaria antes de salvar.');
-    return {formato: FORMATO, versao: 1, nome: limparNome(nome), ...marcarPecas(selecao, entradas)};
+    return comEscolhas({formato: FORMATO, versao: 1, nome: limparNome(nome), ...marcarPecas(selecao, entradas)}, escolhas);
 }
 
 // Confere peças marcadas que vêm de fora e descarta campos a mais. A base pode faltar.
@@ -60,7 +67,8 @@ export function lerPecas(m) {
     };
 }
 
-export function lerMontagem(texto) {
+// Devolve {montagem, escolhas, aviso}. aviso é '' ou diz que escolhas para a placa viraram o padrão.
+export function abrirMontagem(texto) {
     if (texto.length > MAX_TEXTO)
         throw new ErroDeMontagem('O arquivo é grande demais para ser uma montagem.');
     let m;
@@ -78,8 +86,10 @@ export function lerMontagem(texto) {
     const pecas = lerPecas(m);
     if (!pecas.base)
         throw new ErroDeMontagem('A montagem está incompleta: base inválida.');
-    return {formato: FORMATO, versao: 1, nome: limparNome(m.nome), ...pecas};
+    const {escolhas, aviso} = lerEscolhas(m.placa);
+    return {montagem: comEscolhas({formato: FORMATO, versao: 1, nome: limparNome(m.nome), ...pecas}, escolhas), escolhas, aviso};
 }
+export const lerMontagem = texto => abrirMontagem(texto).montagem;
 
 // Procura no pacote aberto as peças de uma montagem ou de marcarPecas.
 // Recusa inteira se faltar uma ou se o número for de outra peça.
@@ -126,7 +136,7 @@ export class MudouEmOutraAba extends ErroDeMontagem {
 
 // armazem segue a interface do localStorage. trancar(f) roda f sem que outra aba escreva ao mesmo tempo
 // e passa a f se deu para conferir que esta aba vê a última escrita.
-// Um registro é {chave, nome, montagem, texto} e, quando ilegível, {montagem: null, erro}. O texto identifica a versão:
+// Um registro é {chave, nome, montagem, escolhas, aviso, texto} e, quando ilegível, {montagem: null, erro}. O texto identifica a versão:
 // trocar, renomear e apagar só valem para o registro exato que receberam, e só quando dá para conferir isso.
 export function criarArmario(armazem, {trancar = f => f(true), novaChave = () => crypto.randomUUID()} = {}) {
     function ler(chave) {
@@ -134,8 +144,8 @@ export function criarArmario(armazem, {trancar = f => f(true), novaChave = () =>
         if (texto === null)
             return null;
         try {
-            const montagem = lerMontagem(texto);
-            return {chave, texto, nome: montagem.nome, montagem};
+            const lida = abrirMontagem(texto);
+            return {chave, texto, nome: lida.montagem.nome, ...lida};
         } catch (erro) {
             // Um registro ilegível continua guardado e aparece na lista com o motivo.
             return {chave, texto, nome: 'Personagem ilegível', montagem: null, erro: erro.message};
