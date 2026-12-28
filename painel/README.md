@@ -20,8 +20,8 @@ da sua permissão, aparece o botão **Reabrir**. Escolha permitir sempre pra ele
 
 Os personagens ficam salvos no navegador, no endereço `http://127.0.0.1:8766/`. Outro navegador
 não os vê, e limpar os dados do navegador apaga todos. Pra guardar ou levar pra outro
-computador, use **Exportar**. O arquivo leva só a lista de peças: quem importar precisa ter um
-pacote com elas.
+computador, use **Exportar**. O arquivo leva só a lista de peças e as escolhas para a placa: quem
+importar precisa ter um pacote com elas.
 
 Só dá pra salvar um personagem que está inteiro no palco. Se outra aba mudar um salvo enquanto
 você decide se troca, renomeia ou apaga, o painel não faz nada e mostra como ele está agora. Se o
@@ -40,6 +40,41 @@ motivo.
 
 Os pacotes não fazem parte deste repositório. O `.gitignore` desta pasta segura os ZIPs, as
 montagens exportadas e os personagens gerados.
+
+## Na placa
+
+A área **Na placa** ajusta como o personagem do palco vai aparecer na 1.75C. Funciona também sem a
+placa ligada.
+
+- **Prévia.** A tela redonda mostra o personagem no tamanho e no lugar em que ele vai aparecer.
+- **Posição.** Arraste o personagem na prévia, ou use os botões e as setas do teclado, com Shift para
+  andar mais. Ele sai até 200 pixels do centro da tela da placa, e **Centralizar** o traz de volta.
+- **Tamanho.** A barra vai de 1× a 4×, de 0,1 em 0,1. O padrão é 2×. Nos tamanhos quebrados, uns
+  pixels do personagem ficam um pouco maiores que os outros.
+- **Avisos.** Dizem quando o personagem vai ser cortado ou encostar nos textos da tela, e em quantos
+  momentos. São só avisos: dá pra salvar e enviar do mesmo jeito.
+- **Gesto de cada momento.** Qualquer gesto serve em qualquer momento. **Ver** mostra no palco e na
+  prévia como a placa vai tocar.
+  - Parado, Descanso, Ouvindo, Pensando e Respondendo duram enquanto a situação durar: o gesto se repete.
+  - Erro, Toque e Toque duplo tocam uma vez e voltam ao gesto de Parado. Andar e Preparar dão uma
+    volta, e uma pose, como Sentar, fica 1 segundo.
+  - Desligando toca uma vez e segura o fim até a tela apagar.
+  - Um gesto sem imagem naquele personagem aparece marcado e não pode ser escolhido. Se uma troca de
+    peça tirar um que estava escolhido, o momento volta ao padrão, e o painel avisa.
+- **Descanso.** De 5 a 60 segundos sem conversa nem toque, ou nunca. Se a tela da placa apagar antes,
+  ele não aparece.
+- **Voltar ao padrão** desfaz tudo de uma vez.
+
+As escolhas são de cada personagem: ficam nos **Salvos**, no arquivo exportado e na montagem que volta
+quando a página recarrega. Mudar uma escolha não envia nada: pra ela valer na placa, envie o personagem
+de novo.
+
+No arquivo da montagem, elas ficam no campo opcional `placa`, que só traz o que é diferente do padrão:
+
+    "placa": {"tamanho": 2.3, "posicao": [12, -30], "momentos": {"toque": "ataque2"}, "descanso": 0}
+
+A posição são os pixels para a direita e para baixo do centro. Uma montagem sem o campo abre com o
+padrão. O que o painel não reconhece vira o padrão, com aviso.
 
 ## A placa
 
@@ -64,15 +99,15 @@ de dados. Nos outros navegadores, a área **Placa** avisa, e o resto do painel f
 
 ## Como gerar o arquivo da placa por comando
 
-A página já faz isso ao enviar. O comando serve pra guardar o arquivo ou mudar o tamanho. Exporte a montagem
-e, na raiz do repositório, rode:
+A página já faz isso ao enviar. O comando serve pra guardar o arquivo. Exporte a montagem e, na raiz do
+repositório, rode:
 
     node painel/ferramentas/gerar_personagem.mjs <pacote.zip> <montagem.json> <saida.mgp>
 
-O comando leva os 13 gestos nas 8 direções, em 2×, com o nome da montagem. `--nome` e
-`--ampliacao` mudam os dois últimos. Na placa, o personagem se senta depois de 15 segundos sem
-conversa nem toque. Antes de gravar o arquivo, ele remonta cada quadro e compara
-com o do palco: se algum não bater, não grava nada. O formato e como pôr o arquivo na placa estão
+O comando leva os 13 gestos nas 8 direções e as escolhas da montagem: o nome, o tamanho, a posição, os
+gestos dos momentos e o descanso. `--nome` e `--ampliacao`, de 1 a 4 com uma casa, como `2.3`, valem por
+cima das dela. Antes de gravar o arquivo, ele remonta cada quadro e compara com o do palco: se algum
+não bater, não grava nada. O formato e como pôr o arquivo na placa estão
 em `esp32/components/personagem/README.md`.
 
 ## Como testar
@@ -84,7 +119,8 @@ Precisa do Node 22 e, para testar o servidor, do Python. Na raiz do repositório
 Os testes usam uma coleção inventada. Os quadros esperados vêm do montador em Python do
 ro-sprites. Se a coleção mudar, refaça com `python -I -B painel/tests/gerar_esperados.py <ro-sprites>`.
 
-Se a coleção ou o arquivo da placa mudar, refaça também a amostra que o teste do firmware abre:
+Se a coleção, o arquivo da placa ou a conta do tamanho mudar, refaça também a amostra que os testes do
+firmware abrem:
 
     node painel/tests/apoio/amostra.mjs esp32/tests/vectors/personagem
 
@@ -114,8 +150,11 @@ confere o que houver na pasta, mas isso não vale como verificação.
 - `modulos/montador.js` e `pixels.js`: montagem dos quadros, só com cálculo.
 - `modulos/relogio.js`: a regra de tempo, inclusive a dos chapéus animados. O palco e o arquivo da
   placa usam a mesma.
-- `modulos/ragnarok.js` e `roupas.js`: gestos, direções, vagas, conflitos e o gesto de cada
-  momento da placa.
+- `modulos/ragnarok.js` e `roupas.js`: gestos, direções, vagas, conflitos, o gesto padrão de cada
+  momento da placa e como um gesto toca nele.
+- `modulos/escolhas.js`: o tamanho, a posição, os gestos e o descanso escolhidos, e o campo `placa` da montagem.
+- `modulos/tamanho.js`: o lugar do personagem na tela da placa. É a mesma conta do firmware.
+- `modulos/previa.js`: a prévia da tela e os avisos, só com cálculo.
 - `modulos/placa.js`: o arquivo de personagem da placa, só com cálculo.
 - `modulos/aparelho.js`: a área **Placa**: o que cada ação faz e a explicação de cada falha.
 - `modulos/porta.js`: a conversa com a placa pela porta USB. O protocolo está em
@@ -128,7 +167,8 @@ confere o que houver na pasta, mas isso não vale como verificação.
 
 ## Limites
 
-- Não cria gestos, e não muda o gesto de cada momento nem o tamanho na placa.
+- Não cria gestos. Na placa o personagem fica sempre de frente.
+- A prévia e os avisos supõem a tela da 1.75C.
 - Não monta capa, arma nem escudo.
 - Não abre ZIP64: o pacote pode ter até 65.534 arquivos.
 - Peça ou gesto que passe dos tetos de `modulos/limites.js` é recusado com o número da peça.
