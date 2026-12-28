@@ -18,7 +18,7 @@ Cabeçalho:
 | 8 | u32 | tamanho do arquivo inteiro |
 | 12 | u32 | CRC-32 do corpo |
 | 16 | 48 bytes | nome em UTF-8, terminado em zero |
-| 64 | 4 × i16 | caixa de todos os quadros: esquerda, topo, direita e base, relativas ao pé. O fim fica de fora |
+| 64 | 4 × i16 | caixa do personagem: esquerda, topo, direita e base, relativas ao pé. O fim fica de fora. O que passa dela não aparece |
 | 72 | u8 | tamanho na tela, a parte inteira |
 | 73 | u8 | tamanho na tela, os décimos, de 0 a 9. O tamanho inteiro vai de 1,0 a 4,0 |
 | 74 | u16 | segundos sem conversa nem toque até o descanso. 0 é nunca |

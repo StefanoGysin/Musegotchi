@@ -63,6 +63,20 @@ test('avisa quando encosta nos textos, pelo que cada momento mostra e não pela 
     assert.deepEqual([achados.alto, achados.legenda], [['ouvindo'], ['erro']]);
 });
 
+test('um pedaço jogado para longe do corpo não puxa o centro nem conta nos avisos, e o personagem continua à vista', async () => {
+    // Como o cachecol vermelho do guarda-roupa: num dos quadros, um segundo clipe a centenas de pixels do pé.
+    const longe = dy => abrirPacote(criarPacote({ajustarFicha: f => { if (f.id === '9004') f.acoes.forEach(a => a.movimentos[1]?.clipes.push({...a.movimentos[0].clipes[0], x: 4, y: dy})); }}));
+    const medir = async dy => { const p = await longe(dy), pecas = {base: await p.peca('9001'), cabeca: await p.peca('9002'), chapeus: {meio: await p.peca('9004')}};
+        const d = {...dados, personagem: pecas, momentos: momentosDaPlaca()}; return {...medirPersonagem(d), pecas, arquivo: lerArquivo(gerarArquivo({nome: 'x', ...d}).bytes)}; };
+    const normal = await medir(-19), solto = await medir(400), perto = await medir(60);
+    assert.deepEqual(solto.caixa, normal.caixa);
+    assert.deepEqual(solto.arquivo.caixa, solto.caixa);
+    assert.ok(perto.caixa[3] > normal.caixa[3], 'o que está perto do corpo continua contando');
+    const [quadro] = montar(solto.pecas, 0, 'olhar', 25), visiveis = pintarTela(solto.caixa, quadro, {decimos: 20}).filter((v, i) => i % 4 < 3 && v).length;
+    assert.ok(visiveis > 300);
+    assert.deepEqual(conferirTela(solto.caixa, Object.fromEntries(Object.entries(solto.momentos).map(([m, q]) => [m, silhueta(q)])), {decimos: 20}), {cortado: [], alto: [], legenda: []});
+});
+
 test('a silhueta junta todos os quadros do momento, sem os outros movimentos do olhar', () => {
     const momentos = momentosDaPlaca(), {momentos: medidos} = medirPersonagem({...dados, momentos}), arquivo = lerArquivo(gerarArquivo({nome: 'x', ...dados, momentos}).bytes);
     for (const [m, {gesto}] of Object.entries(arquivo.momentos)) {

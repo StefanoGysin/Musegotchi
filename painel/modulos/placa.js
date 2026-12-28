@@ -153,19 +153,40 @@ function sequencias(gestos, momentos) {
     return todas;
 }
 
-// Os gestos que cabem no arquivo, com os desenhos de cada quadro, os que ficaram de fora e a caixa que contém todos.
+// Alguns chapéus escondem um pedaço jogando-o para longe do corpo. Ele não pode puxar o centro nem esticar a caixa. No
+// guarda-roupa de 28/12/2026, o que faz parte da figura fica a até 70 pixels do corpo, e o que está solto, a mais de 98.
+const LONGE_DO_CORPO = 80;
+
+const caixaDe = desenhos => desenhos.reduce(([a, b, c, d], {imagem: {w, h}, x, y}) => [Math.min(a, x), Math.min(b, y), Math.max(c, x + w), Math.max(d, y + h)],
+    [Infinity, Infinity, -Infinity, -Infinity]);
+
+// Separa o que está junto do corpo, quadro a quadro. No quadro em que o corpo some, vale o lugar dele no anterior.
+function criarFiltroDeSoltos({base, cabeca}) {
+    let corpo = null;
+    return desenhos => {
+        const doCorpo = desenhos.filter(({peca}) => peca === base || peca === cabeca);
+        corpo = doCorpo.length ? caixaDe(doCorpo) : corpo;
+        return corpo ? desenhos.filter(({imagem: {w, h}, x, y}) =>
+            Math.max(corpo[0] - x - w, x - corpo[2], corpo[1] - y - h, y - corpo[3]) <= LONGE_DO_CORPO) : desenhos;
+    };
+}
+
+// Os gestos que cabem no arquivo, com os desenhos de cada quadro, os que ficaram de fora e a caixa do personagem. Em cada
+// quadro, juntos são os desenhos sem os pedaços soltos, e a caixa contém todos os juntos.
 function desenharGestos({personagem, unidadeMs, gestos, momentos}) {
-    const prontos = [], faltas = [], caixa = [Infinity, Infinity, -Infinity, -Infinity];
+    const prontos = [], faltas = [], juntar = criarFiltroDeSoltos(personagem);
+    let caixa = caixaDe([]);
     for (const g of sequencias(gestos, momentos)) {
         try {
-            const quadros = planejarNoTeto(personagem, g.acao, g.modo, unidadeMs).map(({ms, movimento, partes}) => ({ms, movimento, desenhos: desenhosDe(partes)}));
+            const quadros = planejarNoTeto(personagem, g.acao, g.modo, unidadeMs).map(({ms, movimento, partes}) => ({ms, movimento, desenhos: desenhosDe(partes)}))
+                .map(q => ({...q, juntos: juntar(q.desenhos)}));
             const desenhos = quadros.flatMap(q => q.desenhos), grande = desenhos.find(({imagem}) => Math.max(imagem.w, imagem.h) > LADO_DA_IMAGEM);
             if (grande)
                 throw new ErroDeArquivo(`A peça ${grande.peca.id} tem uma imagem maior que ${LADO_DA_IMAGEM} pixels de lado.`);
             if (!desenhos.length)
                 throw new ErroDeArquivo('Nenhum quadro tem imagem.');
-            for (const {imagem: {w, h}, x, y} of desenhos)
-                caixa.splice(0, 4, Math.min(caixa[0], x), Math.min(caixa[1], y), Math.max(caixa[2], x + w), Math.max(caixa[3], y + h));
+            const [a, b, c, d] = caixaDe(quadros.flatMap(q => q.juntos));
+            caixa = [Math.min(caixa[0], a), Math.min(caixa[1], b), Math.max(caixa[2], c), Math.max(caixa[3], d)];
             prontos.push({...g, quadros});
         } catch (erro) {
             faltas.push({gesto: g.nome, direcao: g.direcao, motivo: erro.message});
@@ -180,11 +201,11 @@ const aMostra = ({modo, quadros}) => modo === 'olhar' ? quadros.filter(q => q.mo
 const achar = (prontos, m) => m ? prontos.findIndex(g => g.nome === m.gesto && g.direcao === (m.direcao ?? 0) && (!m.modo || g.modo === m.modo)) : -1;
 
 // O que a prévia precisa saber, com os mesmos dados de gerarArquivo: a caixa do arquivo e os quadros que cada momento mostra,
-// como {caixa, momentos: {parado: [[{imagem, x, y}]]}}. O momento sem gesto fica de fora: nele a placa usa o de parado.
+// sem os pedaços soltos, como {caixa, momentos: {parado: [[{imagem, x, y}]]}}. O momento sem gesto fica de fora: nele a placa usa o de parado.
 export function medirPersonagem({personagem, unidadeMs, gestos, momentos}) {
     const {prontos, caixa} = desenharGestos({personagem, unidadeMs, gestos, momentos});
     return {caixa, momentos: Object.fromEntries(MOMENTOS.map(m => [m, prontos[achar(prontos, momentos[m])]]).filter(([, g]) => g)
-        .map(([m, g]) => [m, aMostra(g).map(q => q.desenhos)]))};
+        .map(([m, g]) => [m, aMostra(g).map(q => q.juntos)]))};
 }
 
 // gestos é uma lista {nome, direcao, acao, modo}: acao é o número da ação nas peças, direcao vai de 0 (de frente) a 7,

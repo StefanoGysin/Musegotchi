@@ -72,7 +72,7 @@ typedef struct {
 
 typedef struct {
     char nome[PERS_NOME];
-    pers_caixa_t caixa;      // a de todos os quadros
+    pers_caixa_t caixa;      // a do personagem. Um quadro pode ter peças fora dela, que não aparecem
     uint8_t decimos;         // o tamanho na tela vezes dez, de PERS_DECIMOS_MINIMO a PERS_DECIMOS_MAXIMO
     int16_t desvio_x, desvio_y;   // quanto sai do centro da tela, em pixels dela. Positivo é para a direita e para baixo
     uint16_t descanso_s;     // 0: nunca descansa

@@ -169,6 +169,8 @@ confere o que houver na pasta, mas isso não vale como verificação.
 
 - Não cria gestos. Na placa o personagem fica sempre de frente.
 - A prévia e os avisos supõem a tela da 1.75C.
+- Um pedaço de chapéu a mais de 80 pixels do corpo, como o que os cachecóis escondem longe do personagem,
+  não conta no centro nem nos avisos.
 - Não monta capa, arma nem escudo.
 - Não abre ZIP64: o pacote pode ter até 65.534 arquivos.
 - Peça ou gesto que passe dos tetos de `modulos/limites.js` é recusado com o número da peça.
